@@ -43,7 +43,7 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "${APP}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchAsUser
-!define MUI_FINISHPAGE_RUN_TEXT "启动 ${APPNAME}（首次启动会为当前用户注册右键菜单）"
+!define MUI_FINISHPAGE_RUN_TEXT "立即启动 ${APPNAME}"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -88,6 +88,7 @@ Section "!${APPNAME}（必需）" SecMain
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKLM "Software\${APP}" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "Software\${APP}" "Version" "${VERSION}"
+  WriteRegDWORD HKLM "Software\${APP}" "AutoContextMenu" 0
 
   WriteRegStr HKLM "${UNINST}" "DisplayName" "${APPNAME}"
   WriteRegStr HKLM "${UNINST}" "DisplayVersion" "${VERSION}"
@@ -99,6 +100,12 @@ Section "!${APPNAME}（必需）" SecMain
   WriteRegDWORD HKLM "${UNINST}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINST}" "NoRepair" 1
   WriteRegDWORD HKLM "${UNINST}" "EstimatedSize" 26000
+SectionEnd
+
+Section "资源管理器右键菜单（推荐）" SecContextMenu
+  WriteRegDWORD HKLM "Software\${APP}" "AutoContextMenu" 1
+  ; 立即为当前用户注册 Win11 一级右键菜单、经典菜单与「发送到」
+  nsExec::Exec '"$INSTDIR\${EXE}" --install'
 SectionEnd
 
 Section "开始菜单快捷方式" SecStartMenu
@@ -113,6 +120,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "程序文件、PDF 渲染组件、Windows 11 右键菜单扩展。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecContextMenu} "注册资源管理器文件/文件夹右键「用 CCBatchPrint 批量打印」（含 Win11 一级菜单与「发送到」），安装后也可在软件右上角随时开关。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecStartMenu} "在开始菜单创建快捷方式。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "在桌面创建快捷方式。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END

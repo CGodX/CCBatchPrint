@@ -1,6 +1,6 @@
 [package]
 name = "ccbatchprint_shell"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "CCBatchPrint Windows 11 资源管理器右键菜单扩展（IExplorerCommand）"
 

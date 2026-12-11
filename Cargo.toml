@@ -3,7 +3,7 @@ members = [".", "shellext", "tools/icongen"]
 
 [package]
 name = "ccbatchprint"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Windows 批量打印工具：右键文件/文件夹 → 逐文件配置 → 预览 → 打印"
 

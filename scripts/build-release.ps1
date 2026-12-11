@@ -45,7 +45,7 @@ try {
         & $makensis /INPUTCHARSET UTF8 "/DVERSION=$ver" "/DSRC=$srcDir" "/DOUT=$setup" "installer\ccbatchprint.nsi"
         if ($LASTEXITCODE -ne 0) { throw "makensis 失败" }
     } else {
-        Write-Warning "未找到 makensis.exe，跳过 NSIS 安装包构建"
+        throw "未找到 makensis.exe（请安装 NSIS 或将便携版放入 vendor/nsis）"
     }
 
     # 同步一份解压目录到 dist/CCBatchPrint（先自动关闭正在运行的旧进程与占用 DLL 的 dllhost）

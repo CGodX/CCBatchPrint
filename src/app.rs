@@ -120,8 +120,8 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
         add_paths(&ui, &initial);
     }
 
-    // 安装版（位于 Program Files）首次启动：为当前用户自动注册右键菜单
-    let auto_menu = snapshot.is_none() && shell::is_installed_copy() && !with_app(|a| a.config.menu_auto_done) && !shell::is_installed();
+    // 安装版（位于 Program Files 且勾选了右键菜单）首次启动：为当前用户自动注册右键菜单
+    let auto_menu = snapshot.is_none() && shell::should_auto_install_menu() && !with_app(|a| a.config.menu_auto_done) && !shell::is_installed();
     if auto_menu {
         with_app(|a| {
             a.config.menu_auto_done = true;
@@ -553,22 +553,43 @@ fn cleanup_groups(a: &mut App) {
     }
 }
 
-/// 把选中的 ≥2 个文件合并为一个拼版组（聚集到第一个选中项位置，默认 2 合 1）
+/// 根据待拼版页数智能推荐每张版数：2→2合1，3~4→4合1，5~6→6合1，7~9→9合1，更多默认4合1
+fn smart_nup(total_pages: usize) -> Nup {
+    match total_pages {
+        0..=2 => Nup::Two,
+        3..=4 => Nup::Four,
+        5..=6 => Nup::Six,
+        7..=9 => Nup::Nine,
+        _ => Nup::Four,
+    }
+}
+
+/// 把选中的 ≥2 个文件合并为一个拼版组（聚集到第一个选中项位置，按页数智能选 2/4/6/9 合 1）
 fn merge_selected(ui: &AppWindow) {
-    let count = with_app(|a| {
+    let result = with_app(|a| {
         let first = match a.jobs.iter().position(|j| j.selected) {
             Some(i) => i,
-            None => return 0,
+            None => return None,
         };
         let selected_count = a.jobs.iter().filter(|j| j.selected).count();
         if selected_count < 2 {
-            return 0;
+            return None;
         }
+        let total_pages: usize = a
+            .jobs
+            .iter()
+            .filter(|j| j.selected)
+            .map(|j| {
+                let total = j.pages.unwrap_or(1);
+                pagerange::parse(&j.page_range, total).map(|v| v.len()).unwrap_or(total).max(1)
+            })
+            .sum();
         let cur_id = a.current.and_then(|i| a.jobs.get(i)).map(|j| j.id);
         let mut settings = a.current.and_then(|i| a.jobs.get(i)).unwrap_or(&a.jobs[first]).settings;
         if settings.nup == Nup::One {
-            settings.nup = Nup::Two;
+            settings.nup = smart_nup(total_pages);
         }
+        let nup_label = settings.nup.label();
         let gid = a.next_group;
         a.next_group += 1;
 
@@ -596,11 +617,11 @@ fn merge_selected(ui: &AppWindow) {
         a.current = cur_id.and_then(|id| a.jobs.iter().position(|j| j.id == id)).or(Some(insert_at));
         a.anchor = a.current;
         a.sheet = 0;
-        n
+        Some((n, nup_label))
     });
-    if count >= 2 {
+    if let Some((count, nup_label)) = result {
         ui.set_sort_index(0);
-        ui.set_status_text(format!("已将 {count} 个文件合并为拼版组（右侧可调整 2 合 1 / 4 合 1 等参数）").into());
+        ui.set_status_text(format!("已将 {count} 个文件合并为拼版组（已智能设为 {nup_label}，右侧可随时调整）").into());
         load_panel(ui);
         refresh(ui);
     }

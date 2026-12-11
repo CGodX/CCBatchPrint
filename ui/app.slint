@@ -39,9 +39,10 @@ component ToolBtn inherits Rectangle {
     in property <bool> primary: false;
     in property <bool> accent-tint: false;
     in property <bool> icon-right: false;
+    in property <bool> compact: false;
     callback clicked();
 
-    height: 32px;
+    height: compact ? 28px : 32px;
     border-radius: 5px;
     border-width: primary ? 0px : 1px;
     border-color: accent-tint ? Palette.accent-background.transparentize(0.55) : Palette.border;
@@ -52,22 +53,22 @@ component ToolBtn inherits Rectangle {
     opacity: enabled ? 1.0 : 0.48;
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 11px;
-        spacing: 6px;
+        padding-left: compact ? 8px : 10px;
+        padding-right: compact ? 9px : 11px;
+        spacing: compact ? 4px : 6px;
         alignment: center;
         if !root.icon-right: VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 15px;
-                height: 15px;
+                width: compact ? 13px : 15px;
+                height: compact ? 13px : 15px;
                 colorize: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
             }
         }
         if root.text != "": Text {
             text: root.text;
-            font-size: 13px;
+            font-size: compact ? 12px : 13px;
             font-weight: primary ? 600 : 400;
             color: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
             vertical-alignment: center;
@@ -76,8 +77,8 @@ component ToolBtn inherits Rectangle {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 15px;
-                height: 15px;
+                width: compact ? 13px : 15px;
+                height: compact ? 13px : 15px;
                 colorize: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
             }
         }
@@ -720,31 +721,50 @@ export component AppWindow inherits Window {
                     }
                     HorizontalLayout {
                         spacing: 6px;
-                        height: 32px;
+                        height: 28px;
                         ToolBtn {
+                            compact: true;
                             icon: @image-url("icons/prev.svg");
                             text: "上一张";
                             enabled: root.has-preview && root.preview-page > 1;
                             clicked => { root.prev-page(); }
                         }
-                        HorizontalLayout {
-                            spacing: 4px;
-                            Label { text: "第"; }
-                            LineEdit {
-                                width: 46px;
-                                text <=> root.preview-page-text;
-                                horizontal-alignment: center;
-                                enabled: root.has-preview && root.preview-pages > 1;
-                                accepted(t) => {
-                                    root.jump-page(t);
-                                    key-handler.focus();
+                        // 紧凑页码跳转胶囊（与上下张、缩放控件严格等高 28px）
+                        Rectangle {
+                            height: 28px;
+                            border-radius: 5px;
+                            border-width: 1px;
+                            border-color: page-input.has-focus ? Palette.accent-background : Palette.border;
+                            background: Palette.control-background;
+                            opacity: root.has-preview ? 1.0 : 0.45;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 8px;
+                                spacing: 2px;
+                                page-input := TextInput {
+                                    width: 28px;
+                                    text <=> root.preview-page-text;
+                                    font-size: 12px;
+                                    color: Palette.foreground;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    enabled: root.has-preview && root.preview-pages > 1;
+                                    accepted => {
+                                        root.jump-page(self.text);
+                                        key-handler.focus();
+                                    }
                                 }
-                            }
-                            Label {
-                                text: root.has-preview ? ("/ " + root.preview-pages + " 张") : "/ 0 张";
+                                Text {
+                                    text: root.has-preview ? ("/ " + root.preview-pages) : "/ 0";
+                                    font-size: 12px;
+                                    color: Palette.foreground.transparentize(0.42);
+                                    vertical-alignment: center;
+                                }
                             }
                         }
                         ToolBtn {
+                            compact: true;
                             icon: @image-url("icons/next.svg");
                             icon-right: true;
                             text: "下一张";
@@ -752,93 +772,90 @@ export component AppWindow inherits Window {
                             clicked => { root.next-page(); }
                         }
 
-                        // 紧凑缩放控件：− | 适应/150% | +
+                        // 紧凑缩放控件：− | 适应/150% | +（严格等高 28px）
                         VerticalLayout {
                             alignment: center;
                             Rectangle {
                                 width: 1px;
-                                height: 18px;
+                                height: 16px;
                                 background: Palette.border;
                             }
                         }
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                height: 28px;
-                                border-radius: 5px;
-                                border-width: 1px;
-                                border-color: Palette.border;
-                                background: Palette.control-background;
-                                opacity: root.has-preview ? 1.0 : 0.45;
-                                HorizontalLayout {
-                                    padding-left: 2px;
-                                    padding-right: 2px;
-                                    spacing: 0px;
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Rectangle {
-                                            width: 24px;
-                                            height: 24px;
-                                            border-radius: 4px;
-                                            background: zm-out.has-hover && root.has-preview ? Palette.alternate-background : transparent;
+                        Rectangle {
+                            height: 28px;
+                            border-radius: 5px;
+                            border-width: 1px;
+                            border-color: Palette.border;
+                            background: Palette.control-background;
+                            opacity: root.has-preview ? 1.0 : 0.45;
+                            HorizontalLayout {
+                                padding-left: 2px;
+                                padding-right: 2px;
+                                spacing: 0px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 24px;
+                                        height: 22px;
+                                        border-radius: 4px;
+                                        background: zm-out.has-hover && root.has-preview ? Palette.alternate-background : transparent;
+                                        Text {
+                                            text: "−";
+                                            font-size: 13px;
+                                            color: Palette.foreground;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        zm-out := TouchArea {
+                                            enabled: root.has-preview && root.zoom > 0.51;
+                                            mouse-cursor: self.enabled ? pointer : default;
+                                            clicked => { root.zoom-out(); }
+                                        }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        min-width: 40px;
+                                        height: 22px;
+                                        border-radius: 4px;
+                                        background: zm-fit.has-hover && root.has-preview ? Palette.alternate-background : transparent;
+                                        HorizontalLayout {
+                                            padding-left: 4px;
+                                            padding-right: 4px;
                                             Text {
-                                                text: "−";
-                                                font-size: 14px;
+                                                text: abs(root.zoom - 1.0) < 0.01 ? "适应" : (round(root.zoom * 100) + "%");
+                                                font-size: 12px;
                                                 color: Palette.foreground;
                                                 horizontal-alignment: center;
                                                 vertical-alignment: center;
                                             }
-                                            zm-out := TouchArea {
-                                                enabled: root.has-preview && root.zoom > 0.51;
-                                                mouse-cursor: self.enabled ? pointer : default;
-                                                clicked => { root.zoom-out(); }
-                                            }
+                                        }
+                                        zm-fit := TouchArea {
+                                            enabled: root.has-preview;
+                                            mouse-cursor: pointer;
+                                            clicked => { root.zoom-reset(); }
                                         }
                                     }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Rectangle {
-                                            min-width: 44px;
-                                            height: 24px;
-                                            border-radius: 4px;
-                                            background: zm-fit.has-hover && root.has-preview ? Palette.alternate-background : transparent;
-                                            HorizontalLayout {
-                                                padding-left: 4px;
-                                                padding-right: 4px;
-                                                Text {
-                                                    text: abs(root.zoom - 1.0) < 0.01 ? "适应" : (round(root.zoom * 100) + "%");
-                                                    font-size: 12px;
-                                                    color: Palette.foreground;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                }
-                                            }
-                                            zm-fit := TouchArea {
-                                                enabled: root.has-preview;
-                                                mouse-cursor: pointer;
-                                                clicked => { root.zoom-reset(); }
-                                            }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 24px;
+                                        height: 22px;
+                                        border-radius: 4px;
+                                        background: zm-in.has-hover && root.has-preview ? Palette.alternate-background : transparent;
+                                        Text {
+                                            text: "+";
+                                            font-size: 13px;
+                                            color: Palette.foreground;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
                                         }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Rectangle {
-                                            width: 24px;
-                                            height: 24px;
-                                            border-radius: 4px;
-                                            background: zm-in.has-hover && root.has-preview ? Palette.alternate-background : transparent;
-                                            Text {
-                                                text: "+";
-                                                font-size: 14px;
-                                                color: Palette.foreground;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
-                                            zm-in := TouchArea {
-                                                enabled: root.has-preview && root.zoom < 2.99;
-                                                mouse-cursor: self.enabled ? pointer : default;
-                                                clicked => { root.zoom-in(); }
-                                            }
+                                        zm-in := TouchArea {
+                                            enabled: root.has-preview && root.zoom < 2.99;
+                                            mouse-cursor: self.enabled ? pointer : default;
+                                            clicked => { root.zoom-in(); }
                                         }
                                     }
                                 }

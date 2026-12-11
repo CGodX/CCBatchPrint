@@ -668,7 +668,7 @@ dependencies = [
 
 [[package]]
 name = "ccbatchprint"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "directories",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "ccbatchprint_shell"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "windows 0.101.0",
  "windows-core 0.101.0",

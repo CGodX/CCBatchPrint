@@ -79,16 +79,16 @@ pub fn is_installed() -> bool {
     classes().ok().and_then(|r| r.open_subkey(format!("Directory\\shell\\{VERB}")).ok()).is_some()
 }
 
-/// 是否为安装版（安装程序写入的目录与当前程序目录一致）
-pub fn is_installed_copy() -> bool {
-    let dir = RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
-        .open_subkey("Software\\CCBatchPrint")
-        .and_then(|k| k.get_value::<String, _>("InstallDir"))
-        .ok()
-        .map(PathBuf::from);
+/// 是否为安装版且安装时勾选了「注册右键菜单」
+pub fn should_auto_install_menu() -> bool {
+    let Ok(k) = RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey("Software\\CCBatchPrint") else {
+        return false;
+    };
+    let dir = k.get_value::<String, _>("InstallDir").ok().map(PathBuf::from);
+    let auto = k.get_value::<u32, _>("AutoContextMenu").unwrap_or(1) != 0;
     let here = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
     match (dir, here) {
-        (Some(a), Some(b)) => a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()),
+        (Some(a), Some(b)) => auto && a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()),
         _ => false,
     }
 }
