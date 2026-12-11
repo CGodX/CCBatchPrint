@@ -1,0 +1,1028 @@
+import { Button, CheckBox, ComboBox, SpinBox, ScrollView, GroupBox, ProgressIndicator, LineEdit, Palette } from "std-widgets.slint";
+
+export struct FileRow {
+    id: int,
+    name: string,
+    folder: string,
+    kind-id: int,       // 0=PDF, 1=Image, 2=Office, 3=Text
+    pages: string,
+    summary: string,
+    status: string,
+    failed: bool,
+    selected: bool,
+    current: bool,
+    group-id: int,      // 0 = 独立文件，>0 = 拼版组编号
+    group-label: string,
+}
+
+component Label inherits Text {
+    color: Palette.foreground;
+    vertical-alignment: center;
+    font-size: 13px;
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Label {
+        text: root.label;
+        width: 52px;
+    }
+    @children
+}
+
+// 带图标的扁平工具按钮
+component ToolBtn inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> primary: false;
+    in property <bool> accent-tint: false;
+    in property <bool> icon-right: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 5px;
+    border-width: primary ? 0px : 1px;
+    border-color: accent-tint ? Palette.accent-background.transparentize(0.55) : Palette.border;
+    background: !enabled ? (primary ? Palette.accent-background.transparentize(0.6) : transparent)
+        : primary ? (ta.pressed ? Palette.accent-background.darker(0.15) : ta.has-hover ? Palette.accent-background.brighter(0.08) : Palette.accent-background)
+        : accent-tint ? (ta.pressed ? Palette.accent-background.transparentize(0.68) : ta.has-hover ? Palette.accent-background.transparentize(0.76) : Palette.accent-background.transparentize(0.84))
+        : (ta.pressed ? Palette.alternate-background.darker(0.08) : ta.has-hover ? Palette.alternate-background : Palette.control-background);
+    opacity: enabled ? 1.0 : 0.48;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 11px;
+        spacing: 6px;
+        alignment: center;
+        if !root.icon-right: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 15px;
+                height: 15px;
+                colorize: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
+            }
+        }
+        if root.text != "": Text {
+            text: root.text;
+            font-size: 13px;
+            font-weight: primary ? 600 : 400;
+            color: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
+            vertical-alignment: center;
+        }
+        if root.icon-right: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 15px;
+                height: 15px;
+                colorize: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
+            }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 紧凑图标按钮（列表工具栏用）
+component IconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: 5px;
+    background: !enabled ? transparent
+        : ta.pressed ? Palette.alternate-background.darker(0.1)
+        : ta.has-hover ? (danger ? #d1343828 : Palette.alternate-background)
+        : transparent;
+    opacity: enabled ? 1.0 : 0.35;
+
+    Image {
+        source: root.icon;
+        width: 15px;
+        height: 15px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: danger && ta.has-hover ? #e0433e : Palette.foreground;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component FileItem inherits Rectangle {
+    in property <FileRow> item;
+    in property <int> index;
+    in property <bool> is-dragging;
+    callback row-down(int, length, bool, bool);
+    callback row-move(int, length);
+    callback row-up(int, bool, bool);
+    callback double-clicked();
+    callback remove-one();
+
+    height: 56px;
+    background: item.selected ? Palette.selection-background.transparentize(0.76)
+        : (touch.has-hover || close-ta.has-hover ? Palette.alternate-background : transparent);
+    border-radius: 5px;
+    opacity: is-dragging ? 0.35 : 1.0;
+
+    property <color> group-color:
+        item.group-id == 0 ? transparent
+        : mod(item.group-id - 1, 4) == 0 ? #3b82f6
+        : mod(item.group-id - 1, 4) == 1 ? #14b8a6
+        : mod(item.group-id - 1, 4) == 2 ? #f59e0b
+        : #a855f7;
+
+    // 左侧指示条：拼版组用彩色分组条，当前项用强调色
+    Rectangle {
+        x: 2px;
+        width: 3px;
+        height: item.group-id > 0 ? parent.height - 4px : parent.height - 16px;
+        y: item.group-id > 0 ? 2px : 8px;
+        border-radius: 1.5px;
+        background: item.group-id > 0 ? root.group-color : (item.current ? Palette.accent-background : transparent);
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: stretch;
+
+        // 拖拽手柄
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("icons/grip.svg");
+                width: 10px;
+                height: 14px;
+                colorize: Palette.foreground;
+                opacity: touch.has-hover ? 0.65 : 0.22;
+            }
+        }
+
+        // 文件类型图标
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: item.kind-id == 0 ? @image-url("icons/file-pdf.svg")
+                    : item.kind-id == 1 ? @image-url("icons/file-image.svg")
+                    : item.kind-id == 2 ? @image-url("icons/file-office.svg")
+                    : @image-url("icons/file-text.svg");
+                width: 18px;
+                height: 18px;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: item.name;
+                    font-size: 13px;
+                    font-weight: item.current ? 600 : 400;
+                    color: Palette.foreground;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                if item.group-id > 0: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 18px;
+                        border-radius: 9px;
+                        background: root.group-color.transparentize(0.8);
+                        border-width: 1px;
+                        border-color: root.group-color.transparentize(0.4);
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            Text {
+                                text: item.group-label;
+                                font-size: 10px;
+                                font-weight: 600;
+                                color: root.group-color;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                if item.status != "": Text {
+                    text: item.status;
+                    font-size: 11px;
+                    color: item.failed ? #e0433e : Palette.foreground.transparentize(0.4);
+                    overflow: elide;
+                    max-width: 120px;
+                    vertical-alignment: center;
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: item.pages;
+                    font-size: 11px;
+                    color: Palette.foreground.transparentize(0.45);
+                }
+                Text {
+                    text: item.summary;
+                    font-size: 11px;
+                    color: Palette.accent-background;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        // 悬停时显示单个移除按钮
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 4px;
+                visible: touch.has-hover || close-ta.has-hover;
+                background: close-ta.has-hover ? #d1343830 : transparent;
+                Image {
+                    source: @image-url("icons/close.svg");
+                    width: 12px;
+                    height: 12px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: close-ta.has-hover ? #e0433e : Palette.foreground.transparentize(0.3);
+                }
+                close-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.remove-one(); }
+                }
+            }
+        }
+    }
+
+    touch := TouchArea {
+        width: parent.width - 30px;
+        mouse-cursor: is-dragging ? grabbing : default;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.row-down(root.index, self.mouse-y + root.index * 56px, e.modifiers.control, e.modifiers.shift);
+            } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                root.row-up(root.index, e.modifiers.control, e.modifiers.shift);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.row-move(root.index, self.mouse-y + root.index * 56px);
+            }
+        }
+        double-clicked => { root.double-clicked(); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "CCBatchPrint 批量打印";
+    icon: @image-url("icon.png");
+    preferred-width: 1320px;
+    preferred-height: 860px;
+    min-width: 1020px;
+    min-height: 700px;
+    default-font-family: "Microsoft YaHei UI";
+
+    // —— 文件列表 ——
+    in property <[FileRow]> files;
+    in property <string> list-summary;
+    in-out property <bool> recursive: true;
+    in property <[string]> sort-options;
+    in-out property <int> sort-index;
+    in property <bool> sort-desc;
+
+    // —— 选中与拼版组状态 ——
+    in property <int> selected-count;
+    in property <bool> has-selection;
+    in property <bool> has-paged-selection;
+    in property <bool> can-merge;       // 选中 ≥ 2 个文件
+    in property <bool> can-unmerge;     // 选中项中包含拼版组成员
+    in property <bool> editing-group;   // 当前正在编辑拼版组
+    in property <string> settings-target;
+
+    // —— 打印机 ——
+    in property <[string]> printers;
+    in-out property <int> printer-index;
+
+    // —— 设置面板 ——
+    in property <[string]> orientation-options;
+    in property <[string]> color-options;
+    in property <[string]> paper-options;
+    in property <[string]> duplex-options;
+    in property <[string]> fit-options;
+    in property <[string]> nup-options;
+    in-out property <int> orientation-index;
+    in-out property <int> color-index;
+    in-out property <int> paper-index;
+    in-out property <int> duplex-index;
+    in-out property <int> fit-index;
+    in-out property <int> nup-index;
+    in-out property <int> copies: 1;
+    in-out property <string> page-range;
+    in property <string> page-range-error;
+
+    // —— 预览 ——
+    in property <image> preview;
+    in property <bool> has-preview;
+    in property <string> preview-info;
+    in property <string> preview-warning;
+    in property <string> preview-message: "右键文件/文件夹，或点击上方「添加」开始";
+    in property <int> preview-page;
+    in property <int> preview-pages;
+    in-out property <string> preview-page-text: "1";
+    in-out property <float> zoom: 1.0;          // 1.0 = 适应窗口，0.5..3.0 = 相对缩放
+    in-out property <length> pan-x: 0px;
+    in-out property <length> pan-y: 0px;
+    property <length> pan-start-x: 0px;
+    property <length> pan-start-y: 0px;
+    property <length> drag-mx: 0px;
+    property <length> drag-my: 0px;
+
+    // —— 状态 ——
+    in property <bool> printing;
+    in property <bool> exporting;
+    in property <float> progress;
+    in property <string> status-text;
+    in property <bool> menu-installed;
+
+    // —— 拖拽排序内部状态 ——
+    property <int> drag-from: -1;
+    property <int> drop-to: -1;
+    property <length> drag-start-y: 0px;
+    property <bool> drag-active: false;
+    property <bool> drag-mod: false;
+
+    callback add-files();
+    callback add-folder();
+    callback remove-selected();
+    callback remove-at(int);
+    callback clear-all();
+    callback select-all();
+    callback row-pressed(int, bool, bool);
+    callback open-file(int);
+    callback recursive-toggled(bool);
+    callback sort-changed(int);
+    callback toggle-sort-order();
+    callback move-up();
+    callback move-down();
+    callback reorder(int, int);
+    callback merge-selected();
+    callback unmerge-selected();
+    callback printer-changed(int);
+    callback settings-changed();
+    callback page-range-edited(string);
+    callback save-defaults();
+    callback prev-page();
+    callback next-page();
+    callback jump-page(string);
+    callback preview-scroll(float);
+    callback zoom-in();
+    callback zoom-out();
+    callback zoom-reset();
+    callback print-all();
+    callback print-selected();
+    callback export-pdf();
+    callback cancel-print();
+    callback toggle-menu();
+
+    property <bool> busy: root.printing || root.exporting;
+
+    forward-focus: key-handler;
+    key-handler := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Delete) { root.remove-selected(); return accept; }
+            if (e.modifiers.alt && e.text == Key.UpArrow) { root.move-up(); return accept; }
+            if (e.modifiers.alt && e.text == Key.DownArrow) { root.move-down(); return accept; }
+            if (e.text == Key.PageDown || e.text == Key.RightArrow) { root.next-page(); return accept; }
+            if (e.text == Key.PageUp || e.text == Key.LeftArrow) { root.prev-page(); return accept; }
+            if (e.modifiers.control && (e.text == "=" || e.text == "+")) { root.zoom-in(); return accept; }
+            if (e.modifiers.control && e.text == "-") { root.zoom-out(); return accept; }
+            if (e.modifiers.control && e.text == "0") { root.zoom-reset(); return accept; }
+            if (e.modifiers.control && (e.text == "a" || e.text == "A")) { root.select-all(); return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            // ───── 顶部工具栏 ─────
+            Rectangle {
+                background: Palette.alternate-background;
+                height: 48px;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 8px;
+                    alignment: stretch;
+                    ToolBtn {
+                        icon: @image-url("icons/file-add.svg");
+                        text: "添加文件";
+                        enabled: !root.busy;
+                        clicked => { root.add-files(); }
+                    }
+                    ToolBtn {
+                        icon: @image-url("icons/folder-add.svg");
+                        text: "添加文件夹";
+                        enabled: !root.busy;
+                        clicked => { root.add-folder(); }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        CheckBox {
+                            text: "包含子文件夹";
+                            checked <=> root.recursive;
+                            toggled => { root.recursive-toggled(self.checked); }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    ToolBtn {
+                        icon: @image-url("icons/menu.svg");
+                        text: root.menu-installed ? "移除右键菜单" : "安装右键菜单";
+                        clicked => { root.toggle-menu(); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                padding: 10px;
+                spacing: 10px;
+
+                // ───── 左：文件队列 ─────
+                VerticalLayout {
+                    width: 356px;
+                    spacing: 6px;
+
+                    // 精简为单行队列顶栏：统计 + 排序 + 全选/清空图标
+                    HorizontalLayout {
+                        spacing: 4px;
+                        height: 32px;
+                        alignment: stretch;
+                        Label {
+                            text: root.list-summary;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        ComboBox {
+                            width: 92px;
+                            model: root.sort-options;
+                            current-index <=> root.sort-index;
+                            enabled: !root.busy;
+                            selected => { root.sort-changed(self.current-index); }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconBtn {
+                                icon: root.sort-desc ? @image-url("icons/sort-desc.svg") : @image-url("icons/sort-asc.svg");
+                                enabled: root.sort-index > 0 && !root.busy;
+                                clicked => { root.toggle-sort-order(); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconBtn {
+                                icon: @image-url("icons/select-all.svg");
+                                enabled: root.files.length > 0 && !root.busy;
+                                clicked => { root.select-all(); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconBtn {
+                                icon: @image-url("icons/trash.svg");
+                                danger: true;
+                                enabled: root.files.length > 0 && !root.busy;
+                                clicked => { root.clear-all(); }
+                            }
+                        }
+                    }
+
+                    // 上下文拼版操作条：仅在多选或选中拼版组成员时显示
+                    if root.can-merge || root.can-unmerge: Rectangle {
+                        height: 38px;
+                        border-radius: 6px;
+                        background: Palette.accent-background.transparentize(0.88);
+                        border-width: 1px;
+                        border-color: Palette.accent-background.transparentize(0.65);
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 6px;
+                            padding-top: 5px;
+                            padding-bottom: 5px;
+                            spacing: 6px;
+                            alignment: stretch;
+                            Text {
+                                text: "已选 " + root.selected-count + " 项";
+                                font-size: 12px;
+                                color: Palette.accent-background;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            if root.can-merge: VerticalLayout {
+                                alignment: center;
+                                ToolBtn {
+                                    height: 26px;
+                                    icon: @image-url("icons/merge.svg");
+                                    text: "合并拼版";
+                                    accent-tint: true;
+                                    enabled: !root.busy;
+                                    clicked => { root.merge-selected(); }
+                                }
+                            }
+                            if root.can-unmerge: VerticalLayout {
+                                alignment: center;
+                                ToolBtn {
+                                    height: 26px;
+                                    icon: @image-url("icons/unmerge.svg");
+                                    text: "取消拼版";
+                                    enabled: !root.busy;
+                                    clicked => { root.unmerge-selected(); }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-width: 1px;
+                        border-color: Palette.border;
+                        border-radius: 6px;
+                        clip: true;
+
+                        ScrollView {
+                            width: 100%;
+                            height: 100%;
+                            content-height: max(1px, root.files.length * 56px + 4px);
+
+                            Rectangle {
+                                width: parent.visible-width;
+                                height: max(1px, root.files.length * 56px + 4px);
+
+                                for row[i] in root.files: FileItem {
+                                    x: 2px;
+                                    y: i * 56px + 2px;
+                                    width: parent.width - 4px;
+                                    item: row;
+                                    index: i;
+                                    is-dragging: root.drag-active && root.drag-from == i;
+                                    row-down(idx, y-pos, ctrl, shift) => {
+                                        key-handler.focus();
+                                        root.drag-from = idx;
+                                        root.drop-to = idx;
+                                        root.drag-start-y = y-pos;
+                                        root.drag-active = false;
+                                        root.drag-mod = ctrl || shift;
+                                        if (!row.selected && !ctrl && !shift) {
+                                            root.row-pressed(idx, false, false);
+                                        }
+                                    }
+                                    row-move(idx, y-pos) => {
+                                        if (!root.busy && !root.drag-mod && root.drag-from == idx) {
+                                            if (abs(y-pos - root.drag-start-y) > 6px) {
+                                                root.drag-active = true;
+                                            }
+                                            if (root.drag-active) {
+                                                root.drop-to = clamp(round(y-pos / 56px), 0, root.files.length);
+                                            }
+                                        }
+                                    }
+                                    row-up(idx, ctrl, shift) => {
+                                        if (root.drag-active && root.drag-from >= 0 && root.drop-to >= 0) {
+                                            root.reorder(root.drag-from, root.drop-to);
+                                        } else if (ctrl || shift || row.selected) {
+                                            root.row-pressed(idx, ctrl, shift);
+                                        }
+                                        root.drag-active = false;
+                                        root.drag-from = -1;
+                                        root.drop-to = -1;
+                                    }
+                                    double-clicked => { root.open-file(i); }
+                                    remove-one => { root.remove-at(i); }
+                                }
+
+                                // 拖拽插入指示线
+                                if root.drag-active && root.drop-to >= 0: Rectangle {
+                                    x: 6px;
+                                    width: parent.width - 12px;
+                                    height: 2px;
+                                    y: clamp(root.drop-to * 56px + 1px, 1px, parent.height - 3px);
+                                    background: Palette.accent-background;
+                                    border-radius: 1px;
+                                }
+                            }
+                        }
+
+                        if root.files.length == 0: Text {
+                            text: "暂无文件\n\n支持 PDF、Word / Excel / PPT、图片、文本\n多选文件后可点击「合并拼版」将指定文件拼到一张纸";
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            width: parent.width - 40px;
+                            color: Palette.foreground.transparentize(0.5);
+                            font-size: 12px;
+                        }
+                    }
+                    Text {
+                        text: "拖拽调整顺序 · Ctrl/Shift 多选可合并拼版 · Delete 移除";
+                        font-size: 11px;
+                        color: Palette.foreground.transparentize(0.5);
+                    }
+                }
+
+                // ───── 中：预览 ─────
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    preview-box := Rectangle {
+                        vertical-stretch: 1;
+                        background: #7c828c;
+                        border-radius: 6px;
+                        clip: true;
+
+                        property <float> ratio: root.preview.width / max(1, root.preview.height);
+                        property <length> avail-w: self.width - 40px;
+                        property <length> avail-h: self.height - 40px;
+                        property <length> fit-w: min(self.avail-w, self.avail-h * self.ratio);
+                        property <length> fit-h: self.fit-w / self.ratio;
+                        property <length> paper-w: self.fit-w * root.zoom;
+                        property <length> paper-h: self.fit-h * root.zoom;
+                        property <length> max-pan-x: max(0px, (self.paper-w - self.avail-w) / 2);
+                        property <length> max-pan-y: max(0px, (self.paper-h - self.avail-h) / 2);
+
+                        if root.has-preview: Rectangle {
+                            width: preview-box.paper-w;
+                            height: preview-box.paper-h;
+                            x: (parent.width - self.width) / 2 + clamp(root.pan-x, -preview-box.max-pan-x, preview-box.max-pan-x);
+                            y: (parent.height - self.height) / 2 + clamp(root.pan-y, -preview-box.max-pan-y, preview-box.max-pan-y);
+                            drop-shadow-blur: 16px;
+                            drop-shadow-color: #00000066;
+                            drop-shadow-offset-y: 4px;
+                            background: white;
+                            Image {
+                                source: root.preview;
+                                width: parent.width;
+                                height: parent.height;
+                                image-fit: fill;
+                            }
+                        }
+                        if !root.has-preview: Text {
+                            text: root.preview-message;
+                            color: white;
+                            font-size: 14px;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                            width: parent.width - 60px;
+                        }
+
+                        // 滚轮翻页 / Ctrl+滚轮缩放 / 放大后拖拽平移 / 双击还原适应
+                        if root.has-preview: TouchArea {
+                            mouse-cursor: root.zoom > 1.01 ? (self.pressed ? grabbing : grab) : default;
+                            scroll-event(e) => {
+                                root.preview-scroll(e.delta-y / 1px);
+                                accept
+                            }
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                    key-handler.focus();
+                                    root.pan-start-x = clamp(root.pan-x, -preview-box.max-pan-x, preview-box.max-pan-x);
+                                    root.pan-start-y = clamp(root.pan-y, -preview-box.max-pan-y, preview-box.max-pan-y);
+                                    root.drag-mx = self.mouse-x;
+                                    root.drag-my = self.mouse-y;
+                                }
+                            }
+                            moved => {
+                                if (self.pressed && root.zoom > 1.01) {
+                                    root.pan-x = clamp(root.pan-start-x + (self.mouse-x - root.drag-mx), -preview-box.max-pan-x, preview-box.max-pan-x);
+                                    root.pan-y = clamp(root.pan-start-y + (self.mouse-y - root.drag-my), -preview-box.max-pan-y, preview-box.max-pan-y);
+                                }
+                            }
+                            double-clicked => { root.zoom-reset(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 32px;
+                        ToolBtn {
+                            icon: @image-url("icons/prev.svg");
+                            text: "上一张";
+                            enabled: root.has-preview && root.preview-page > 1;
+                            clicked => { root.prev-page(); }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Label { text: "第"; }
+                            LineEdit {
+                                width: 46px;
+                                text <=> root.preview-page-text;
+                                horizontal-alignment: center;
+                                enabled: root.has-preview && root.preview-pages > 1;
+                                accepted(t) => {
+                                    root.jump-page(t);
+                                    key-handler.focus();
+                                }
+                            }
+                            Label {
+                                text: root.has-preview ? ("/ " + root.preview-pages + " 张") : "/ 0 张";
+                            }
+                        }
+                        ToolBtn {
+                            icon: @image-url("icons/next.svg");
+                            icon-right: true;
+                            text: "下一张";
+                            enabled: root.has-preview && root.preview-page < root.preview-pages;
+                            clicked => { root.next-page(); }
+                        }
+
+                        // 紧凑缩放控件：− | 适应/150% | +
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 1px;
+                                height: 18px;
+                                background: Palette.border;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 28px;
+                                border-radius: 5px;
+                                border-width: 1px;
+                                border-color: Palette.border;
+                                background: Palette.control-background;
+                                opacity: root.has-preview ? 1.0 : 0.45;
+                                HorizontalLayout {
+                                    padding-left: 2px;
+                                    padding-right: 2px;
+                                    spacing: 0px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 24px;
+                                            height: 24px;
+                                            border-radius: 4px;
+                                            background: zm-out.has-hover && root.has-preview ? Palette.alternate-background : transparent;
+                                            Text {
+                                                text: "−";
+                                                font-size: 14px;
+                                                color: Palette.foreground;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            zm-out := TouchArea {
+                                                enabled: root.has-preview && root.zoom > 0.51;
+                                                mouse-cursor: self.enabled ? pointer : default;
+                                                clicked => { root.zoom-out(); }
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            min-width: 44px;
+                                            height: 24px;
+                                            border-radius: 4px;
+                                            background: zm-fit.has-hover && root.has-preview ? Palette.alternate-background : transparent;
+                                            HorizontalLayout {
+                                                padding-left: 4px;
+                                                padding-right: 4px;
+                                                Text {
+                                                    text: abs(root.zoom - 1.0) < 0.01 ? "适应" : (round(root.zoom * 100) + "%");
+                                                    font-size: 12px;
+                                                    color: Palette.foreground;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                            zm-fit := TouchArea {
+                                                enabled: root.has-preview;
+                                                mouse-cursor: pointer;
+                                                clicked => { root.zoom-reset(); }
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 24px;
+                                            height: 24px;
+                                            border-radius: 4px;
+                                            background: zm-in.has-hover && root.has-preview ? Palette.alternate-background : transparent;
+                                            Text {
+                                                text: "+";
+                                                font-size: 14px;
+                                                color: Palette.foreground;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            zm-in := TouchArea {
+                                                enabled: root.has-preview && root.zoom < 2.99;
+                                                mouse-cursor: self.enabled ? pointer : default;
+                                                clicked => { root.zoom-in(); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text {
+                                text: root.preview-info;
+                                font-size: 12px;
+                                color: Palette.foreground.transparentize(0.3);
+                                horizontal-alignment: right;
+                                overflow: elide;
+                            }
+                            if root.preview-warning != "": Text {
+                                text: root.preview-warning;
+                                font-size: 12px;
+                                color: #e0433e;
+                                horizontal-alignment: right;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+
+                // ───── 右：设置 ─────
+                VerticalLayout {
+                    width: 296px;
+                    spacing: 8px;
+                    GroupBox {
+                        title: "打印机";
+                        vertical-stretch: 0;
+                        VerticalLayout {
+                            alignment: start;
+                            ComboBox {
+                                model: root.printers;
+                                current-index <=> root.printer-index;
+                                enabled: !root.busy;
+                                selected => { root.printer-changed(self.current-index); }
+                            }
+                        }
+                    }
+                    GroupBox {
+                        title: root.editing-group ? "拼版组设置" : "打印设置";
+                        vertical-stretch: 0;
+                        enabled: root.has-selection && !root.busy;
+                        VerticalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: root.settings-target;
+                                font-size: 12px;
+                                color: Palette.accent-background;
+                                overflow: elide;
+                            }
+                            Field {
+                                label: "每张";
+                                ComboBox {
+                                    model: root.nup-options;
+                                    current-index <=> root.nup-index;
+                                    selected => { root.settings-changed(); }
+                                }
+                            }
+                            Field {
+                                label: "方向";
+                                ComboBox {
+                                    model: root.orientation-options;
+                                    current-index <=> root.orientation-index;
+                                    selected => { root.settings-changed(); }
+                                }
+                            }
+                            Field {
+                                label: "颜色";
+                                ComboBox {
+                                    model: root.color-options;
+                                    current-index <=> root.color-index;
+                                    selected => { root.settings-changed(); }
+                                }
+                            }
+                            Field {
+                                label: "纸张";
+                                ComboBox {
+                                    model: root.paper-options;
+                                    current-index <=> root.paper-index;
+                                    selected => { root.settings-changed(); }
+                                }
+                            }
+                            Field {
+                                label: "缩放";
+                                ComboBox {
+                                    model: root.fit-options;
+                                    current-index <=> root.fit-index;
+                                    enabled: root.nup-index == 0;
+                                    selected => { root.settings-changed(); }
+                                }
+                            }
+                            Field {
+                                label: "单双面";
+                                ComboBox {
+                                    model: root.duplex-options;
+                                    current-index <=> root.duplex-index;
+                                    selected => { root.settings-changed(); }
+                                }
+                            }
+                            Field {
+                                label: "份数";
+                                SpinBox {
+                                    minimum: 1;
+                                    maximum: 999;
+                                    value <=> root.copies;
+                                    edited => { root.settings-changed(); }
+                                }
+                            }
+                            Button {
+                                text: "设为新文件默认设置";
+                                clicked => { root.save-defaults(); }
+                            }
+                        }
+                    }
+                    GroupBox {
+                        title: "页码范围（选中文件）";
+                        vertical-stretch: 0;
+                        enabled: root.has-paged-selection && !root.busy;
+                        VerticalLayout {
+                            spacing: 4px;
+                            LineEdit {
+                                text <=> root.page-range;
+                                placeholder-text: "全部（例：2-4, 7, 10- 或 奇数/偶数）";
+                                edited(t) => { root.page-range-edited(t); }
+                            }
+                            Text {
+                                text: root.page-range-error != "" ? root.page-range-error : "留空 = 全部页（拼版组内每个文件可单独设置）";
+                                font-size: 11px;
+                                color: root.page-range-error != "" ? #e0433e : Palette.foreground.transparentize(0.5);
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    if root.printing: VerticalLayout {
+                        spacing: 6px;
+                        ProgressIndicator {
+                            progress: root.progress;
+                            height: 6px;
+                        }
+                        Button {
+                            text: "取消打印";
+                            clicked => { root.cancel-print(); }
+                        }
+                    }
+                    if root.status-text != "": Text {
+                        text: root.status-text;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        color: Palette.foreground.transparentize(0.25);
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ToolBtn {
+                            horizontal-stretch: 1;
+                            icon: @image-url("icons/export-pdf.svg");
+                            text: root.exporting ? "导出中…" : "导出 PDF";
+                            enabled: root.files.length > 0 && !root.busy;
+                            clicked => { root.export-pdf(); }
+                        }
+                        ToolBtn {
+                            horizontal-stretch: 1;
+                            icon: @image-url("icons/print.svg");
+                            text: "打印选中";
+                            enabled: root.has-selection && !root.busy && root.printers.length > 0;
+                            clicked => { root.print-selected(); }
+                        }
+                    }
+                    ToolBtn {
+                        height: 36px;
+                        icon: @image-url("icons/print.svg");
+                        text: "全部打印";
+                        primary: true;
+                        enabled: root.files.length > 0 && !root.busy && root.printers.length > 0;
+                        clicked => { root.print-all(); }
+                    }
+                }
+            }
+        }
+    }
+}

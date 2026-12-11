@@ -1,0 +1,141 @@
+; CCBatchPrint Windows 安装程序（NSIS 3，Unicode）
+; 构建：makensis /DVERSION=0.2.0 /DSRC=..\dist\CCBatchPrint /DOUT=..\dist\CCBatchPrint-0.2.0-setup.exe installer\ccbatchprint.nsi
+
+Unicode true
+ManifestDPIAware true
+SetCompressor /SOLID lzma
+
+!ifndef VERSION
+  !define VERSION "0.0.0"
+!endif
+!ifndef SRC
+  !define SRC "..\dist\CCBatchPrint"
+!endif
+!ifndef OUT
+  !define OUT "..\dist\CCBatchPrint-${VERSION}-setup.exe"
+!endif
+
+!define APP      "CCBatchPrint"
+!define APPNAME  "CCBatchPrint 批量打印"
+!define EXE      "ccbatchprint.exe"
+!define UNINST   "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
+
+Name "${APPNAME}"
+OutFile "${OUT}"
+InstallDir "$PROGRAMFILES64\${APP}"
+InstallDirRegKey HKLM "Software\${APP}" "InstallDir"
+RequestExecutionLevel admin
+BrandingText "${APPNAME} ${VERSION}"
+
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey /LANG=2052 "ProductName" "${APPNAME}"
+VIAddVersionKey /LANG=2052 "FileDescription" "${APPNAME} 安装程序"
+VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=2052 "CompanyName" "${APP}"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "${APP}"
+
+!include "MUI2.nsh"
+!include "x64.nsh"
+
+!define MUI_ICON   "..\assets\icon.ico"
+!define MUI_UNICON "..\assets\icon.ico"
+!define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchAsUser
+!define MUI_FINISHPAGE_RUN_TEXT "启动 ${APPNAME}（首次启动会为当前用户注册右键菜单）"
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+; 结束占用右键扩展 DLL 的 COM Surrogate（dllhost）与正在运行的程序，便于覆盖/删除文件
+!macro StopRunning
+  nsExec::Exec 'taskkill /F /IM ${EXE}'
+  nsExec::Exec `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process dllhost -ErrorAction SilentlyContinue | Where-Object { $$_.Modules.ModuleName -contains 'ccbatchprint_shell.dll' } | Stop-Process -Force"`
+!macroend
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "${APPNAME} 仅支持 64 位 Windows。"
+    Abort
+  ${EndIf}
+  SetRegView 64
+FunctionEnd
+
+; 通过 explorer 启动，使程序以普通权限运行（右键菜单注册到当前登录用户）
+Function LaunchAsUser
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXE}"'
+FunctionEnd
+
+Section "!${APPNAME}（必需）" SecMain
+  SectionIn RO
+  SetShellVarContext all
+  !insertmacro StopRunning
+  SetOutPath "$INSTDIR"
+  File "${SRC}\${EXE}"
+  File "${SRC}\pdfium.dll"
+  File "${SRC}\ccbatchprint_shell.dll"
+  File "${SRC}\CCBatchPrint.ShellExtension.msix"
+  File /nonfatal "${SRC}\PDFIUM-LICENSE.txt"
+  File /nonfatal "${SRC}\LICENSE.txt"
+
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  WriteRegStr HKLM "Software\${APP}" "InstallDir" "$INSTDIR"
+  WriteRegStr HKLM "Software\${APP}" "Version" "${VERSION}"
+
+  WriteRegStr HKLM "${UNINST}" "DisplayName" "${APPNAME}"
+  WriteRegStr HKLM "${UNINST}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKLM "${UNINST}" "Publisher" "${APP}"
+  WriteRegStr HKLM "${UNINST}" "DisplayIcon" "$INSTDIR\${EXE},0"
+  WriteRegStr HKLM "${UNINST}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKLM "${UNINST}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKLM "${UNINST}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  WriteRegDWORD HKLM "${UNINST}" "NoModify" 1
+  WriteRegDWORD HKLM "${UNINST}" "NoRepair" 1
+  WriteRegDWORD HKLM "${UNINST}" "EstimatedSize" 26000
+SectionEnd
+
+Section "开始菜单快捷方式" SecStartMenu
+  SetShellVarContext all
+  CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
+SectionEnd
+
+Section /o "桌面快捷方式" SecDesktop
+  SetShellVarContext all
+  CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "程序文件、PDF 渲染组件、Windows 11 右键菜单扩展。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecStartMenu} "在开始菜单创建快捷方式。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "在桌面创建快捷方式。"
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+Function un.onInit
+  SetRegView 64
+FunctionEnd
+
+Section "Uninstall"
+  SetShellVarContext all
+  ; 为当前用户移除右键菜单、发送到与稀疏包
+  ExecWait '"$INSTDIR\${EXE}" --uninstall'
+  !insertmacro StopRunning
+  Delete /REBOOTOK "$INSTDIR\${EXE}"
+  Delete /REBOOTOK "$INSTDIR\pdfium.dll"
+  Delete /REBOOTOK "$INSTDIR\ccbatchprint_shell.dll"
+  Delete "$INSTDIR\CCBatchPrint.ShellExtension.msix"
+  Delete "$INSTDIR\PDFIUM-LICENSE.txt"
+  Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir /REBOOTOK "$INSTDIR"
+  Delete "$SMPROGRAMS\${APPNAME}.lnk"
+  Delete "$DESKTOP\${APPNAME}.lnk"
+  DeleteRegKey HKLM "${UNINST}"
+  DeleteRegKey HKLM "Software\${APP}"
+SectionEnd

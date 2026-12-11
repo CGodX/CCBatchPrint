@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CCBatchPrint 稀疏包（Package with External Location）
+  作用：给右键菜单扩展 ccbatchprint_shell.dll 一个包标识，使其出现在 Windows 11 一级右键菜单。
+  包内只有清单和 logo；exe/dll 位于安装目录（Add-AppxPackage -ExternalLocation 指定）。
+  Publisher 带有微软规定的“未签名命名空间”OID，可用 Add-AppxPackage -AllowUnsigned 安装。
+  {VERSION} 由 scripts/build-package.ps1 替换。
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
+
+  <Identity
+    Name="CCBatchPrint.ShellExtension"
+    Publisher="CN=CCBatchPrint, OID.2.25.311729368913984317654407730594956997722=1"
+    Version="{VERSION}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>CCBatchPrint 批量打印</DisplayName>
+    <PublisherDisplayName>CCBatchPrint</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+  </Resources>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+
+  <Applications>
+    <Application Id="CCBatchPrint" Executable="ccbatchprint.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements
+        AppListEntry="none"
+        DisplayName="CCBatchPrint 批量打印"
+        Description="Windows 批量打印工具"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="CCBatchPrint 右键菜单">
+              <com:Class Id="6d3f2a8e-4b1c-4e7a-9c5d-2f8b1a7e3c41" Path="ccbatchprint_shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="CCBatchPrint" Clsid="6d3f2a8e-4b1c-4e7a-9c5d-2f8b1a7e3c41" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="CCBatchPrint" Clsid="6d3f2a8e-4b1c-4e7a-9c5d-2f8b1a7e3c41" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="CCBatchPrint" Clsid="6d3f2a8e-4b1c-4e7a-9c5d-2f8b1a7e3c41" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

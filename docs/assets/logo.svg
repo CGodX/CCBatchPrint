@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- CCBatchPrint 应用图标（≥40px 使用）：一叠文档送入打印机，下方出纸 -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4F8EFF"/>
+      <stop offset="1" stop-color="#1E50D2"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EDF2FA"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0B1F4D" flood-opacity="0.30"/>
+    </filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0B1F4D" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- 待打印的一叠文档 -->
+  <rect x="104" y="12" width="102" height="118" rx="11" fill="#BFD0EE" filter="url(#soft)"/>
+  <rect x="83" y="25" width="102" height="118" rx="11" fill="#DCE6F7" filter="url(#soft)"/>
+  <rect x="62" y="38" width="102" height="118" rx="11" fill="url(#paper)" filter="url(#soft)"/>
+  <g stroke="#A3BDEB" stroke-width="8" stroke-linecap="round">
+    <line x1="80" y1="62" x2="146" y2="62"/>
+    <line x1="80" y1="80" x2="132" y2="80"/>
+  </g>
+
+  <!-- 打印机机身 -->
+  <rect x="18" y="102" width="220" height="106" rx="28" fill="url(#body)" filter="url(#shadow)"/>
+  <path d="M46 102 h164 a28 28 0 0 1 28 28 v8 h-220 v-8 a28 28 0 0 1 28 -28 z" fill="url(#gloss)"/>
+  <circle cx="204" cy="136" r="9" fill="#3EE0A0"/>
+  <circle cx="204" cy="136" r="9" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
+
+  <!-- 出纸口与打印好的纸 -->
+  <rect x="48" y="174" width="160" height="16" rx="8" fill="#0D2A6E"/>
+  <path d="M64 182 h128 v52 a12 12 0 0 1 -12 12 h-104 a12 12 0 0 1 -12 -12 z" fill="url(#paper)" filter="url(#soft)"/>
+  <g stroke="#A3BDEB" stroke-width="8" stroke-linecap="round">
+    <line x1="84" y1="206" x2="172" y2="206"/>
+    <line x1="84" y1="224" x2="148" y2="224"/>
+  </g>
+</svg>

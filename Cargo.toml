@@ -1,0 +1,50 @@
+[workspace]
+members = [".", "shellext", "tools/icongen"]
+
+[package]
+name = "ccbatchprint"
+version = "0.2.0"
+edition = "2024"
+description = "Windows 批量打印工具：右键文件/文件夹 → 逐文件配置 → 预览 → 打印"
+
+[dependencies]
+anyhow = "1.0.105"
+directories = "6.0.0"
+encoding_rs = "0.8"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "bmp", "gif", "tiff", "webp"] }
+natord = "1.0.9"
+pdfium-render = "0.9.7"
+rfd = "0.18.0"
+serde = { version = "1.0.230", features = ["derive"] }
+slint = "1.19.1"
+toml = "1.2.3"
+walkdir = "2"
+winreg = "0.56.0"
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Printing",
+    "Win32_Storage_Xps",
+    "Win32_Storage_FileSystem",
+    "Win32_Security",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1.19.1"
+
+[profile.dev.package."*"]
+# 依赖（图像解码、Slint 渲染）即使在 debug 下也优化，否则预览很慢
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

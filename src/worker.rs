@@ -1,0 +1,420 @@
+//! 后台工作线程：独占 PDFium，负责页数、排版、预览、打印、导出 PDF。
+//! PDFium 不是线程安全的，所有文档操作都在这一个线程里完成。
+
+use crate::export::PdfWriter;
+use crate::layout::{self, Geometry};
+use crate::model::{ColorMode, FileKind, JobStatus, Nup, PageOrient, Paper, PrintSettings};
+use crate::pagerange;
+use crate::plan::{self, Sheet, SrcPage};
+use crate::printer;
+use crate::render::{self, Doc};
+use anyhow::{Result, anyhow, bail};
+use image::{Rgba, RgbaImage};
+use pdfium_render::prelude::Pdfium;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+/// 预览图长边像素
+const PREVIEW_LONG_EDGE: f64 = 1400.0;
+const DOC_CACHE: usize = 24;
+
+/// 参与排版的一个文件
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanItem {
+    pub path: PathBuf,
+    pub kind: FileKind,
+    pub range: String,
+}
+
+/// 一个打印任务（普通模式下每个文件一个；拼版模式下所有文件一个）
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub ids: Vec<u64>,
+    pub name: String,
+    pub items: Vec<PlanItem>,
+    pub settings: PrintSettings,
+}
+
+pub enum Request {
+    Inspect { id: u64, path: PathBuf, kind: FileKind },
+    Preview { generation: u64, items: Vec<PlanItem>, settings: PrintSettings, sheet: usize, printer: Option<String>, long_edge: u32 },
+    Print { groups: Vec<Group>, printer: String },
+    Export { groups: Vec<Group>, path: PathBuf },
+}
+
+pub enum Event {
+    Inspected { id: u64, result: Result<usize, String> },
+    Preview { generation: u64, image: RgbaImage, sheet: usize, sheets: usize, info: String, warning: String },
+    PreviewFailed { generation: u64, message: String },
+    PrintStatus { ids: Vec<u64>, status: JobStatus, done: usize, total: usize },
+    PrintFinished { ok: usize, failed: usize, cancelled: bool },
+    ExportFinished { result: Result<(PathBuf, usize), String> },
+}
+
+#[derive(Clone)]
+pub struct Worker {
+    tx: Sender<Request>,
+    pub cancel: Arc<AtomicBool>,
+}
+
+impl Worker {
+    pub fn spawn(on_event: impl Fn(Event) + Send + 'static) -> Self {
+        let (tx, rx) = channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let c = cancel.clone();
+        std::thread::Builder::new()
+            .name("render-worker".into())
+            .spawn(move || State::new(c).run(rx, on_event))
+            .expect("spawn worker");
+        Self { tx, cancel }
+    }
+
+    pub fn send(&self, r: Request) {
+        let _ = self.tx.send(r);
+    }
+}
+
+fn bind_pdfium() -> Option<&'static Pdfium> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let bindings = Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path(&dir))
+        .or_else(|_| Pdfium::bind_to_system_library())
+        .ok()?;
+    Some(Box::leak(Box::new(Pdfium::new(bindings))))
+}
+
+/// 已打开文档的 LRU 缓存
+pub struct DocCache {
+    pdfium: Option<&'static Pdfium>,
+    docs: Vec<(PathBuf, Doc)>,
+}
+
+impl DocCache {
+    pub fn get(&mut self, path: &Path, kind: FileKind) -> Result<&Doc> {
+        if let Some(pos) = self.docs.iter().position(|(p, _)| p == path) {
+            let entry = self.docs.remove(pos);
+            self.docs.insert(0, entry);
+        } else {
+            let d = Doc::open(self.pdfium, path, kind)?;
+            self.docs.insert(0, (path.to_path_buf(), d));
+            self.docs.truncate(DOC_CACHE);
+        }
+        Ok(&self.docs[0].1)
+    }
+
+    /// 只读查找（需先 get 过）
+    pub fn peek(&self, path: &Path) -> Option<&Doc> {
+        self.docs.iter().find(|(p, _)| p == path).map(|(_, d)| d)
+    }
+}
+
+struct State {
+    cache: DocCache,
+    geom: HashMap<(String, Paper, PageOrient), Geometry>,
+    /// 最近一次排版结果（翻页时复用）
+    last_plan: Option<(Vec<PlanItem>, PrintSettings, Option<String>, Vec<Sheet>)>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl State {
+    fn new(cancel: Arc<AtomicBool>) -> Self {
+        Self { cache: DocCache { pdfium: bind_pdfium(), docs: Vec::new() }, geom: HashMap::new(), last_plan: None, cancel }
+    }
+
+    fn run(mut self, rx: Receiver<Request>, on_event: impl Fn(Event)) {
+        while let Ok(first) = rx.recv() {
+            // 合并积压请求：预览只保留最后一个
+            let mut batch = vec![first];
+            while let Ok(r) = rx.try_recv() {
+                batch.push(r);
+            }
+            let last_preview = batch.iter().rposition(|r| matches!(r, Request::Preview { .. }));
+            for (i, req) in batch.into_iter().enumerate() {
+                match req {
+                    Request::Inspect { id, path, kind } => {
+                        // 图片固定 1 页，只读文件头校验，不完整解码
+                        let result = if kind == FileKind::Image {
+                            image::image_dimensions(&path).map(|_| 1).map_err(|e| format!("图片无法读取：{e}"))
+                        } else {
+                            self.cache.get(&path, kind).map(|d| d.page_count()).map_err(|e| e.to_string())
+                        };
+                        on_event(Event::Inspected { id, result });
+                    }
+                    Request::Preview { generation, items, settings, sheet, printer, long_edge } => {
+                        if Some(i) != last_preview {
+                            continue;
+                        }
+                        match self.preview(&items, &settings, sheet, printer.as_deref(), long_edge) {
+                            Ok((image, sheet, sheets, info, warning)) => {
+                                on_event(Event::Preview { generation, image, sheet, sheets, info, warning })
+                            }
+                            Err(e) => on_event(Event::PreviewFailed { generation, message: e.to_string() }),
+                        }
+                    }
+                    Request::Print { groups, printer } => self.print(groups, &printer, &on_event),
+                    Request::Export { groups, path } => {
+                        let result = self.export(&groups, &path).map(|n| (path, n)).map_err(|e| e.to_string());
+                        on_event(Event::ExportFinished { result });
+                    }
+                }
+            }
+        }
+    }
+
+    fn geometry(&mut self, printer: Option<&str>, s: &PrintSettings, o: PageOrient) -> (Geometry, bool) {
+        if let Some(p) = printer {
+            let key = (p.to_string(), s.paper, o);
+            if let Some(g) = self.geom.get(&key) {
+                return (*g, true);
+            }
+            if let Ok(g) = printer::query_geometry(p, s, o) {
+                self.geom.insert(key, g);
+                return (g, true);
+            }
+        }
+        (Geometry::fallback(s.paper, o), false)
+    }
+
+    /// 收集源页面（应用页码范围）
+    fn sources(&mut self, items: &[PlanItem]) -> Result<Vec<SrcPage>> {
+        let mut pages = Vec::new();
+        for (idx, it) in items.iter().enumerate() {
+            let name = it.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let doc = self.cache.get(&it.path, it.kind).map_err(|e| anyhow!("{name}：{e}"))?;
+            let total = doc.page_count();
+            let selected = pagerange::parse(&it.range, total).map_err(|e| anyhow!("{name} 页码范围：{e}"))?;
+            for p in selected {
+                pages.push(SrcPage { item: idx, page: p, size_in: doc.page_size_in(p)? });
+            }
+        }
+        Ok(pages)
+    }
+
+    /// 排版；`printer` 为 None 时用模拟几何（导出 PDF）
+    fn plan(&mut self, items: &[PlanItem], s: &PrintSettings, printer: Option<&str>) -> Result<(Vec<Sheet>, bool)> {
+        let pages = self.sources(items)?;
+        if pages.is_empty() {
+            bail!("没有可打印的页面");
+        }
+        let mut real = true;
+        let printer = printer.map(str::to_string);
+        let mut geom_fn = |o: PageOrient| {
+            let (g, r) = self.geometry(printer.as_deref(), s, o);
+            real &= r;
+            g
+        };
+        let sheets = plan::plan(&pages, s, &mut geom_fn);
+        Ok((sheets, real))
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn preview(&mut self, items: &[PlanItem], s: &PrintSettings, sheet: usize, printer: Option<&str>, long_edge: u32) -> Result<(RgbaImage, usize, usize, String, String)> {
+        let printer_s = printer.map(str::to_string);
+        let cached = self.last_plan.as_ref().filter(|(i, st, p, _)| i == items && st == s && *p == printer_s).map(|(_, _, _, sh)| sh.clone());
+        let (sheets, real) = match cached {
+            Some(sh) => (sh, printer.is_some()),
+            None => {
+                let (sh, real) = self.plan(items, s, printer)?;
+                self.last_plan = Some((items.to_vec(), *s, printer_s, sh.clone()));
+                (sh, real)
+            }
+        };
+        let total = sheets.len();
+        let idx = sheet.min(total - 1);
+        let sh = &sheets[idx];
+        let edge = (long_edge as f64).clamp(PREVIEW_LONG_EDGE, 2400.0);
+        let canvas = self.compose(sh, items, s, edge)?;
+
+        let g = &sh.geom;
+        let (wmm, hmm) = g.paper_size_mm();
+        let orient_label = if sh.orient == PageOrient::Landscape { "横向" } else { "纵向" };
+        let mut info = format!("{} {} · {}", layout::paper_name(wmm, hmm), orient_label, s.color.label());
+        if s.nup != Nup::One {
+            info.push_str(&format!(" · {}", s.nup.label()));
+        }
+        if !real {
+            info.push_str(" · 未连接打印机，按模拟边距预览");
+        }
+        let warning = if sh.overflow { "内容超出可打印区域，标红部分不会被打印".to_string() } else { String::new() };
+        Ok((canvas, idx, total, info, warning))
+    }
+
+    /// 合成预览：白纸 + 可打印区域虚线框 + 各格内容；超出可打印区域的部分染红
+    fn compose(&mut self, sh: &Sheet, items: &[PlanItem], s: &PrintSettings, long_edge: f64) -> Result<RgbaImage> {
+        let g = &sh.geom;
+        let scale = long_edge / g.phys_w.max(g.phys_h);
+        let (w, h) = ((g.phys_w * scale).round().max(1.0) as u32, (g.phys_h * scale).round().max(1.0) as u32);
+        let mut canvas = RgbaImage::from_pixel(w, h, Rgba([255, 255, 255, 255]));
+        let pr = sh.printable().scale(w as f64, h as f64);
+        let (px, py, pr_, pb) = (pr.x as i64, pr.y as i64, (pr.x + pr.w) as i64, (pr.y + pr.h) as i64);
+
+        for cell in &sh.cells {
+            let it = &items[cell.src.item];
+            let r = cell.rect.scale(w as f64, h as f64);
+            let doc = self.cache.get(&it.path, it.kind)?;
+            let mut img = doc.render_cell(cell.src.page, r.w.round().max(1.0) as u32, r.h.round().max(1.0) as u32, cell.rotate)?;
+            if s.color == ColorMode::Mono {
+                render::to_grayscale(&mut img);
+            }
+            let (ox, oy) = (r.x.round() as i64, r.y.round() as i64);
+            for (cx, cy, p) in img.enumerate_pixels() {
+                let (x, y) = (ox + cx as i64, oy + cy as i64);
+                if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
+                    continue;
+                }
+                let mut c = *p;
+                if !(x >= px && x < pr_ && y >= py && y < pb) {
+                    c = Rgba([
+                        ((c[0] as u32 * 55 + 255 * 45) / 100) as u8,
+                        ((c[1] as u32 * 55 + 60 * 45) / 100) as u8,
+                        ((c[2] as u32 * 55 + 60 * 45) / 100) as u8,
+                        255,
+                    ]);
+                }
+                canvas.put_pixel(x as u32, y as u32, c);
+            }
+        }
+
+        // 可打印区域虚线框
+        let dash = |i: i64| (i / 6) % 2 == 0;
+        let line = Rgba([120, 160, 220, 255]);
+        for x in px.max(0)..pr_.min(w as i64) {
+            if dash(x) {
+                for y in [py, pb - 1] {
+                    if y >= 0 && y < h as i64 {
+                        canvas.put_pixel(x as u32, y as u32, line);
+                    }
+                }
+            }
+        }
+        for y in py.max(0)..pb.min(h as i64) {
+            if dash(y) {
+                for x in [px, pr_ - 1] {
+                    if x >= 0 && x < w as i64 {
+                        canvas.put_pixel(x as u32, y as u32, line);
+                    }
+                }
+            }
+        }
+        Ok(canvas)
+    }
+
+    fn print(&mut self, groups: Vec<Group>, printer: &str, on_event: &impl Fn(Event)) {
+        self.cancel.store(false, Ordering::Relaxed);
+        self.geom.clear();
+        self.last_plan = None;
+        let total: usize = groups.iter().map(|g| g.ids.len()).sum();
+        let (mut ok, mut failed, mut done) = (0, 0, 0);
+        for group in groups {
+            if self.cancel.load(Ordering::Relaxed) {
+                on_event(Event::PrintFinished { ok, failed, cancelled: true });
+                return;
+            }
+            on_event(Event::PrintStatus { ids: group.ids.clone(), status: JobStatus::Printing, done, total });
+            let n = group.ids.len();
+            let status = match self.print_group(&group, printer, None) {
+                Ok(()) => {
+                    ok += n;
+                    JobStatus::Done
+                }
+                Err(e) => {
+                    failed += n;
+                    JobStatus::Failed(e.to_string())
+                }
+            };
+            done += n;
+            on_event(Event::PrintStatus { ids: group.ids, status, done, total });
+        }
+        let cancelled = self.cancel.load(Ordering::Relaxed);
+        on_event(Event::PrintFinished { ok, failed, cancelled });
+    }
+
+    fn print_group(&mut self, group: &Group, printer: &str, output: Option<&str>) -> Result<()> {
+        let (sheets, _) = self.plan(&group.items, &group.settings, Some(printer))?;
+        let cancel = self.cancel.clone();
+        let cache = &mut self.cache;
+        let items = &group.items;
+        printer::print_sheets(
+            printer,
+            &group.name,
+            output,
+            &group.settings,
+            &sheets,
+            |cell, w, h| {
+                let it = &items[cell.src.item];
+                cache.get(&it.path, it.kind)?.render_cell(cell.src.page, w, h, cell.rotate)
+            },
+            &cancel,
+        )
+    }
+
+    /// 所有组按顺序合并导出为一个 PDF
+    fn export(&mut self, groups: &[Group], path: &Path) -> Result<usize> {
+        let pdfium = self.cache.pdfium.ok_or_else(|| anyhow!("缺少 pdfium，无法导出 PDF"))?;
+        let mut out = PdfWriter::new(pdfium)?;
+        for group in groups {
+            let s = &group.settings;
+            let mono = s.color == ColorMode::Mono;
+            let (sheets, _) = self.plan(&group.items, s, None)?;
+            for sheet in &sheets {
+                // 1 版且非黑白：PDF 页面原样复制
+                if s.nup == Nup::One && !mono {
+                    let cell = &sheet.cells[0];
+                    let it = &group.items[cell.src.item];
+                    if let Doc::Pdf(src) = self.cache.get(&it.path, it.kind)? {
+                        out.copy_page(src, cell.src.page)?;
+                        continue;
+                    }
+                }
+                // 先确保本张纸用到的文档都已打开，再只读访问
+                for cell in &sheet.cells {
+                    let it = &group.items[cell.src.item];
+                    self.cache.get(&it.path, it.kind)?;
+                }
+                let cache = &self.cache;
+                out.write_sheet(sheet, mono, |cell| {
+                    let it = &group.items[cell.src.item];
+                    cache.peek(&it.path).ok_or_else(|| anyhow!("文档未打开"))
+                })?;
+            }
+        }
+        out.save(path)?;
+        Ok(out.page_count())
+    }
+}
+
+/// 开发自测：同步生成预览 / 打印到文件 / 导出（仅用于命令行 --dev-*）
+pub mod dev {
+    use super::*;
+
+    fn item(path: PathBuf, range: &str) -> Result<PlanItem> {
+        let kind = FileKind::from_path(&path).ok_or_else(|| anyhow!("不支持的文件类型"))?;
+        if kind == FileKind::Office {
+            bail!("自测命令不支持 Office，请先转换");
+        }
+        Ok(PlanItem { path, kind, range: range.to_string() })
+    }
+
+    pub fn preview(paths: Vec<PathBuf>, range: &str, sheet: usize, s: PrintSettings, printer: Option<&str>) -> Result<(RgbaImage, usize, String, String)> {
+        let items = paths.into_iter().map(|p| item(p, range)).collect::<Result<Vec<_>>>()?;
+        let mut st = State::new(Arc::new(AtomicBool::new(false)));
+        let (img, _, sheets, info, warn) = st.preview(&items, &s, sheet, printer, PREVIEW_LONG_EDGE as u32)?;
+        Ok((img, sheets, info, warn))
+    }
+
+    pub fn print_to_file(paths: Vec<PathBuf>, range: &str, s: PrintSettings, printer: &str, output: &str) -> Result<()> {
+        let items = paths.into_iter().map(|p| item(p, range)).collect::<Result<Vec<_>>>()?;
+        let mut st = State::new(Arc::new(AtomicBool::new(false)));
+        let group = Group { ids: vec![0], name: "dev".into(), items, settings: s };
+        st.print_group(&group, printer, Some(output))
+    }
+
+    pub fn export(paths: Vec<PathBuf>, range: &str, s: PrintSettings, output: &Path) -> Result<usize> {
+        let items = paths.into_iter().map(|p| item(p, range)).collect::<Result<Vec<_>>>()?;
+        let mut st = State::new(Arc::new(AtomicBool::new(false)));
+        let group = Group { ids: vec![0], name: "dev".into(), items, settings: s };
+        st.export(&[group], output)
+    }
+}

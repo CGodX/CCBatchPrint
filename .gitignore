@@ -1,0 +1,7 @@
+/target
+/dist
+/vendor/pdfium
+/vendor/sdk-buildtools
+/vendor/nsis
+build.log
+dev-result.txt

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CCBatchPrint — Windows 原生批量打印工具</title>
+  <meta name="description" content="使用 Rust + Slint + PDFium 构建的 Windows 原生批量打印工具：Win11 一级右键菜单、拖拽排序、按文件独立配置横竖版与黑白彩色、页码范围、灵活分组 2/4 合 1 发票拼版、所见即所得预览与矢量合并导出 PDF。" />
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">
+        <img src="./assets/logo.svg" alt="CCBatchPrint" width="28" height="28" />
+        <span class="brand-name">CCBatchPrint</span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#features">核心功能</a>
+        <a href="#workflow">格式与快捷键</a>
+        <a href="#download">下载</a>
+        <a href="#changelog">更新记录</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn-ghost" href="https://github.com/CGodX/CCBatchPrint" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn-primary btn-sm" href="#download">立即下载</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="version-pill">
+            <span class="dot"></span>
+            <span id="hero-version">最新版本 v0.2.0</span>
+            <span class="sep">·</span>
+            <span>Rust + Slint 原生构建</span>
+          </div>
+          <h1>右键选中，<br />批量预览打印。</h1>
+          <p class="hero-desc">
+            CCBatchPrint 是一款专为高频办公打印打造的 Windows 原生批量打印工具。支持 Win11 一级右键菜单与文件夹扫描，逐文件配置页码范围、横竖版与黑白彩色，自由分组 2/4 合 1 发票拼版，所见即所得预览，一键打印或矢量合并导出 PDF。
+          </p>
+          <div class="hero-cta">
+            <a class="btn-primary" id="hero-download-btn" href="#download">下载 Windows 安装包</a>
+            <a class="btn-secondary" href="https://github.com/CGodX/CCBatchPrint/releases" target="_blank" rel="noopener">查看全部版本</a>
+          </div>
+          <div class="shortcut-strip" aria-label="核心交互">
+            <span><kbd>拖拽</kbd> 列表排序</span>
+            <span><kbd>Ctrl</kbd> 多选合并拼版</span>
+            <span><kbd>滚轮</kbd> 翻页</span>
+            <span><kbd>Ctrl</kbd> + <kbd>滚轮</kbd> 缩放</span>
+            <span><kbd>Del</kbd> 移除</span>
+          </div>
+        </div>
+
+        <div class="hero-showcase">
+          <div class="window-frame">
+            <div class="window-bar">
+              <div class="window-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="preview-tabs" role="tablist" aria-label="界面预览切换">
+                <button class="preview-tab is-active" type="button" role="tab" aria-selected="true" data-preview="main">主工作台</button>
+                <button class="preview-tab" type="button" role="tab" aria-selected="false" data-preview="impose">发票分组拼版</button>
+              </div>
+            </div>
+            <div class="preview-stage">
+              <img id="preview-main" class="preview-img is-active" src="./assets/main.png" alt="CCBatchPrint 主工作台界面截图" />
+              <img id="preview-impose" class="preview-img" src="./assets/impose.png" alt="CCBatchPrint 发票 2 合 1 分组拼版界面截图" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>为日常高频批量打印而设计</h2>
+          <p>原生编译、秒级启动、无 WebView 冗余开销，把多格式混合打印与发票拼版做到顺手。</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <h3>Win11 一级右键菜单与文件夹扫描</h3>
+            <p>内置原生 COM 扩展（IExplorerCommand + 稀疏包），直接出现在 Windows 11 一级右键菜单，无 15 个文件数量限制；支持右键文件夹递归扫描子目录并按自然顺序排列。</p>
+          </article>
+          <article class="feature-card">
+            <h3>自由分组拼版（2 / 4 / 6 / 9 合 1）</h3>
+            <p>Ctrl/Shift 选中任意多个文件即可「合并拼版」，例如只把 2 张或 4 张电子发票拼到一张 A4 纸，其余合同保持独立打印；自动选择最优纸张方向与格内旋转。</p>
+          </article>
+          <article class="feature-card">
+            <h3>逐文件独立参数与页码范围</h3>
+            <p>每个文件均可单独设置方向（自动/纵向/横向）、彩色/黑白、纸张、缩放、单双面与份数，并支持填页码范围（如 <code>2-4, 7, 10-</code>、<code>奇数</code> / <code>偶数</code>）。</p>
+          </article>
+          <article class="feature-card">
+            <h3>所见即所得预览与缩放核对</h3>
+            <p>按所选打印机真实纸张尺寸和不可打印边距绘制预览，超界区域标红提醒，黑白模式即时灰度预览；支持页码直跳、滚轮翻页、<code>Ctrl + 滚轮</code> 高清缩放与拖拽平移。</p>
+          </article>
+          <article class="feature-card">
+            <h3>PDF / Office / 图片 / 文本全格式</h3>
+            <p>内置 PDFium 渲染 PDF，自动按 EXIF 旋转图片，自动识别 UTF-8 / GBK 文本分页；Word / Excel / PPT 自动调用本机已安装的 Office 套件转 PDF 并本地缓存。</p>
+          </article>
+          <article class="feature-card">
+            <h3>内置矢量合并导出 PDF</h3>
+            <p>无需依赖虚拟打印机，按列表顺序、页码范围与拼版布局直接合并输出为单个 PDF；彩色模式下原 PDF 页面保留矢量清晰度，文字仍可选可搜。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="workflow" class="section section-alt">
+      <div class="container two-col">
+        <div class="panel-box">
+          <h3>支持格式与处理方式</h3>
+          <p class="box-desc">所有文档全部在本地离线处理，不上传任何文件到云端。</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>类型</th>
+                  <th>常见扩展名</th>
+                  <th>页码范围</th>
+                  <th>处理引擎</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>PDF</td>
+                  <td><code>.pdf</code></td>
+                  <td><span class="badge badge-green">支持</span></td>
+                  <td>内置 PDFium</td>
+                </tr>
+                <tr>
+                  <td>Office</td>
+                  <td><code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.wps</code> 等</td>
+                  <td><span class="badge badge-green">支持</span></td>
+                  <td>本机 Office / WPS / LibreOffice</td>
+                </tr>
+                <tr>
+                  <td>图片</td>
+                  <td><code>.jpg</code> <code>.png</code> <code>.bmp</code> <code>.tiff</code> <code>.webp</code></td>
+                  <td><span class="badge badge-muted">单页</span></td>
+                  <td>内置解码 + EXIF 自动纠偏</td>
+                </tr>
+                <tr>
+                  <td>文本</td>
+                  <td><code>.txt</code> <code>.csv</code> <code>.log</code> <code>.md</code></td>
+                  <td><span class="badge badge-green">支持</span></td>
+                  <td>自动识别 UTF-8 / GBK 分页</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="box-note">提示：打印黑白模式同时启用驱动黑白参数 + 程序灰度化双保险，避免部分打印机驱动忽略黑白设置。</p>
+        </div>
+
+        <div class="panel-box">
+          <h3>快捷操作一览</h3>
+          <p class="box-desc">排序、多选拼版、翻页与缩放均可通过键鼠一步完成。</p>
+          <ul class="shortcut-list">
+            <li><span>调整文件顺序</span><kbd>鼠标拖拽</kbd> / <kbd>Alt + ↑↓</kbd></li>
+            <li><span>多选文件以合并拼版或批量改参数</span><kbd>Ctrl</kbd> / <kbd>Shift</kbd> + 单击</li>
+            <li><span>移除选中文件</span><kbd>Delete</kbd> / 行内悬停 ×</li>
+            <li><span>全选队列文件</span><kbd>Ctrl + A</kbd></li>
+            <li><span>预览翻上一张 / 下一张</span><kbd>滚轮</kbd> / <kbd>←</kbd> <kbd>→</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd></li>
+            <li><span>预览放大 / 缩小 / 还原适应</span><kbd>Ctrl + 滚轮</kbd> / <kbd>双击</kbd> / <kbd>Ctrl + 0</kbd></li>
+            <li><span>用系统默认程序打开原文件</span><kbd>双击列表项</kbd></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>下载安装</h2>
+          <p id="download-subtitle">当前最新稳定版 <strong id="latest-tag">v0.2.0</strong>，提供标准安装版与免安装绿色版。</p>
+        </div>
+
+        <div class="download-grid">
+          <div class="download-card">
+            <div class="dl-meta">
+              <span class="dl-platform">Windows 10 / 11 (x64)</span>
+              <span class="dl-format">NSIS 安装包 (.exe)</span>
+            </div>
+            <h3>Windows 安装版（推荐）</h3>
+            <p>安装到 <code>Program Files\CCBatchPrint</code>，首次启动自动为当前用户注册 Win11 一级右键菜单与「发送到」，卸载自动清理。</p>
+            <div class="dl-actions">
+              <a id="dl-win-setup" class="btn-primary" href="https://github.com/CGodX/CCBatchPrint/releases/latest" target="_blank" rel="noopener">下载安装程序 (.exe)</a>
+              <a class="btn-secondary" href="https://github.com/CGodX/CCBatchPrint/releases" target="_blank" rel="noopener">全部版本</a>
+            </div>
+          </div>
+
+          <div class="download-card">
+            <div class="dl-meta">
+              <span class="dl-platform">Windows 10 / 11 (x64)</span>
+              <span class="dl-format">绿色压缩包 (.zip)</span>
+            </div>
+            <h3>Windows 绿色便携版</h3>
+            <p>解压即用（内置 PDFium 与右键扩展），点右上角按钮随时一键安装或移除右键菜单，适合拷到 U 盘或办公机临时使用。</p>
+            <div class="dl-actions">
+              <a id="dl-win-zip" class="btn-primary" href="https://github.com/CGodX/CCBatchPrint/releases/latest" target="_blank" rel="noopener">下载绿色版 (.zip)</a>
+              <a class="btn-secondary" href="https://github.com/CGodX/CCBatchPrint" target="_blank" rel="noopener">查看源码</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="source-build">
+          <span>源码编译：</span>
+          <code>git clone https://github.com/CGodX/CCBatchPrint.git && cd CCBatchPrint && powershell -File scripts/build-release.ps1</code>
+        </div>
+      </div>
+    </section>
+
+    <section id="changelog" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>更新记录</h2>
+          <p>持续迭代批量打印、排版预览与跨平台能力。</p>
+        </div>
+
+        <div class="changelog-list">
+          <article class="release-item is-latest">
+            <div class="release-meta">
+              <span class="release-tag">v0.2.0</span>
+              <span class="release-date">2026-12</span>
+            </div>
+            <div class="release-body">
+              <h3>分组拼版、Office 支持、多页预览增强与安装包发布</h3>
+              <ul>
+                <li><strong>灵活分组拼版</strong>：支持多选任意文件「合并拼版」（2/4/6/9 合 1），同队列可共存多个拼版组与独立文件，电子发票拼 A4 一键搞定。</li>
+                <li><strong>页码范围与导出合并 PDF</strong>：支持按文件设置 <code>2-4, 7, 10-</code> / <code>奇数</code> / <code>偶数</code> 页码范围；内置矢量合并导出 PDF。</li>
+                <li><strong>Office 文档与排序拖拽</strong>：支持 Word / Excel / PPT 后台自动转 PDF 并缓存；列表支持直接拖拽排序与多字段升降序。</li>
+                <li><strong>预览交互升级</strong>：新增页码直跳输入框、适应模式滚轮翻页、<code>Ctrl + 滚轮</code> 高清缩放（最高 2400px）与放大后拖拽平移。</li>
+                <li><strong>安装包与 Win11 右键</strong>：新增 NSIS 安装程序（安装到 Program Files）、Win11 一级右键菜单（IExplorerCommand + 稀疏包）与全套 Fluent 图标。</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="release-item">
+            <div class="release-meta">
+              <span class="release-tag">v0.1.0</span>
+              <span class="release-date">2026-12</span>
+            </div>
+            <div class="release-body">
+              <h3>初始版本</h3>
+              <ul>
+                <li>基于 Rust + Slint + PDFium 构建 Windows 原生三栏工作台。</li>
+                <li>支持 PDF / 图片 / 文本批量导入、文件夹递归扫描、单实例管道合并、逐文件方向/黑白/双面配置与真实边距预览。</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/logo.svg" alt="CCBatchPrint" width="20" height="20" />
+        <span>CCBatchPrint · Windows 原生批量打印工具</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/CGodX/CCBatchPrint" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/CGodX/CCBatchPrint/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/CGodX/CCBatchPrint/issues" target="_blank" rel="noopener">问题反馈</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
