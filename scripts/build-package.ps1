@@ -9,6 +9,10 @@ if (-not $OutDir) { $OutDir = Join-Path $root "target" }
 $tools = Join-Path $root "vendor/sdk-buildtools/pkg"
 $makeappx = Get-ChildItem $tools -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue | Where-Object FullName -match '\\x64\\' | Select-Object -First 1
 if (-not $makeappx) {
+    $sdk = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits/10/bin'
+    $makeappx = Get-ChildItem "$sdk/*/x64/makeappx.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+}
+if (-not $makeappx) {
     New-Item -ItemType Directory -Force (Join-Path $root "vendor/sdk-buildtools") | Out-Null
     $idx = Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/index.json"
     $v = ($idx.versions | Where-Object { $_ -notmatch '-' })[-1]

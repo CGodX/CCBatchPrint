@@ -15,6 +15,8 @@ mod render;
 mod scan;
 mod shell;
 mod worker;
+mod transfer;
+mod update;
 
 use std::path::PathBuf;
 
@@ -32,6 +34,14 @@ fn main() {
         let paths: Vec<PathBuf> = args[pos + 2..].iter().map(PathBuf::from).collect();
         if let Err(e) = app::run(paths, false, Some(out)) {
             let _ = std::fs::write("dev-result.txt", format!("ERR\n{e}"));
+        }
+        return;
+    }
+    #[cfg(debug_assertions)]
+    if args.first().is_some_and(|a|a=="--dev-window") {
+        // 并排测试新旧版本时，避免将文件转交给正在运行的旧实例。
+        if let Err(e)=app::run(args[1..].iter().map(PathBuf::from).collect(), false,None){
+            let _=std::fs::write("dev-result.txt",format!("ERR\n{e}"));
         }
         return;
     }

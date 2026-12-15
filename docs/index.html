@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CCBatchPrint — Windows 原生批量打印与智能拼版工具</title>
   <meta name="description" content="Rust + Slint + PDFium 原生构建的 Windows 批量打印工具：Win11 一级右键菜单、拖拽排序、智能 2/4/6/9 合 1 发票分组拼版、页码范围、高清缩放预览、Office 转换与矢量合并导出 PDF。" />
+  <meta property="og:title" content="CCBatchPrint · Windows 批量打印" />
+  <meta property="og:description" content="把 PDF、Office 文档和图片放入同一队列。逐份选页，分组拼版，打印或导出合并 PDF。" />
+  <meta property="og:image" content="https://cgodx.github.io/CCBatchPrint/assets/main.png" />
+  <meta property="og:url" content="https://cgodx.github.io/CCBatchPrint/" />
+  <noscript><style>.reveal{opacity:1!important;transform:none!important}.preview-tabs,.zoom-hint-btn,#playground,.release-stats{display:none!important}</style></noscript>
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -18,8 +23,8 @@
         <span class="brand-name">CCBatchPrint</span>
       </a>
       <nav class="nav" aria-label="主导航">
-        <a href="#playground">在线拼版演示</a>
-        <a href="#features">核心能力</a>
+        <a href="#playground">拼版演示</a>
+        <a href="#features">功能</a>
         <a href="#workflow">格式与快捷键</a>
         <a href="#download">下载安装</a>
         <a href="#changelog">更新记录</a>
@@ -41,49 +46,34 @@
         <div class="hero-header reveal">
           <div class="version-pill">
             <span class="pulse-dot"></span>
-            <span id="hero-version">最新版本 v0.2.1</span>
+            <span id="hero-version">稳定版下载</span>
             <span class="sep">·</span>
-            <span>Rust + Slint + PDFium 原生桌面引擎</span>
+            <span>Windows 10 / 11 · x64</span>
           </div>
-          <h1>
-            右键选中，<br />
-            <span class="gradient-text">所见即所得</span>批量打印。
-          </h1>
-          <p class="hero-desc">
-            告别逐个打开文档再点打印的繁琐。原生集成 Windows 11 一级右键菜单，支持拖拽排序、逐文件配置页码与黑白横竖版、自由分组 2/4/6/9 合 1 发票拼版，以及零失真矢量合并导出 PDF。
-          </p>
+          <h1>多种文件，<br /><span class="gradient-text">一次打印。</span></h1>
+          <p class="hero-desc">从聊天窗口或文件夹拖入 PDF、Office 文档和图片。按文件选页、调顺序、拼版，预览后直接打印或合并为 PDF。</p>
           <div class="hero-cta">
-            <a class="btn-primary btn-lg btn-glow" id="hero-download-btn" href="#download">
+            <a class="btn-primary btn-lg btn-glow" id="hero-download-btn" href="https://github.com/CGodX/CCBatchPrint/releases/latest">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>下载 Windows 安装包 (.exe)</span>
+              <span>下载安装版</span>
             </a>
-            <a class="btn-secondary btn-lg" id="hero-zip-btn" href="#download">绿色便携版 (.zip)</a>
-            <a class="btn-ghost btn-lg" href="#playground">在线体验智能拼版 ↓</a>
+            <a class="btn-secondary btn-lg" id="hero-zip-btn" href="https://github.com/CGodX/CCBatchPrint/releases/latest">下载绿色版</a>
+
           </div>
 
-          <div class="metrics-bar">
-            <div class="metric"><strong>8.5 MB</strong><span>单文件安装程序</span></div>
-            <div class="metric-sep"></div>
-            <div class="metric"><strong>0 WebView</strong><span>纯原生 GPU 渲染</span></div>
-            <div class="metric-sep"></div>
-            <div class="metric"><strong>Win11 一级菜单</strong><span>无 15 文件限制</span></div>
-            <div class="metric-sep"></div>
-            <div class="metric"><strong>100% 离线</strong><span>文档绝不上传云端</span></div>
-          </div>
+          <div class="hero-notes">免费开源 &nbsp; / &nbsp; 本地处理文档 &nbsp; / &nbsp; 支持自动检查更新</div>
+          <a class="demo-link" href="#playground">试试 2、4、6、9 合 1 拼版 <span aria-hidden="true">↓</span></a>
         </div>
 
-        <!-- 3D Tilt Showcase -->
+        <!-- Application screenshots -->
         <div class="showcase-wrap reveal">
           <div class="showcase-glow" aria-hidden="true"></div>
-          <div class="window-frame" id="tilt-frame">
-            <div class="window-sheen" id="tilt-sheen" aria-hidden="true"></div>
+          <div class="window-frame">
             <div class="window-bar">
-              <div class="window-dots" aria-hidden="true">
-                <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
-              </div>
+              <span class="frame-name">CCBatchPrint</span>
               <div class="preview-tabs" role="tablist" aria-label="界面预览切换">
-                <button class="preview-tab is-active" type="button" role="tab" aria-selected="true" data-preview="main">主工作台 · 多页预览与缩放</button>
-                <button class="preview-tab" type="button" role="tab" aria-selected="false" data-preview="impose">发票自由分组 · 2 合 1 拼版</button>
+                <button class="preview-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="preview-main" data-preview="main">奇偶页筛选</button>
+                <button class="preview-tab" type="button" role="tab" aria-selected="false" aria-controls="preview-impose" data-preview="impose" tabindex="-1">凭证拼版</button>
               </div>
               <button class="zoom-hint-btn" id="open-lightbox" type="button" title="点击放大查看高清截图">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
@@ -91,10 +81,17 @@
               </button>
             </div>
             <div class="preview-stage">
-              <img id="preview-main" class="preview-img is-active" src="./assets/main.png" alt="CCBatchPrint 主工作台界面截图" />
-              <img id="preview-impose" class="preview-img" src="./assets/impose.png" alt="CCBatchPrint 发票 2 合 1 分组拼版界面截图" />
+              <img role="tabpanel" aria-label="奇偶页筛选" id="preview-main" width="1320" height="860" class="preview-img is-active" src="./assets/main.png" alt="5 页运营报告选择奇数页后，预览显示 3 页" />
+              <img role="tabpanel" aria-label="凭证拼版" id="preview-impose" width="1320" height="860" class="preview-img" src="./assets/impose.png" alt="两张横向报销凭证合并到一张 A4 纸上" />
             </div>
           </div>
+        </div>
+        <div class="release-stats" role="group" aria-label="GitHub 发布统计，包含重复下载">
+          <a href="https://github.com/CGodX/CCBatchPrint/releases" class="stats-source">GitHub Releases <span>查看全部版本 ↗</span></a>
+          <div><span title="统计所有 GitHub 发布附件的下载次数，包含重复下载">累计下载</span><strong id="stat-total">—</strong></div>
+          <div><span>当前版本下载</span><strong id="stat-current">—</strong></div>
+          <div><span>安装包大小</span><strong id="stat-size">—</strong></div>
+          <div><span>发布日期</span><strong id="stat-date">—</strong></div>
         </div>
       </div>
     </section>
@@ -104,8 +101,8 @@
       <div class="container">
         <div class="section-head reveal">
           <span class="eyebrow">LIVE ENGINE PREVIEW</span>
-          <h2>智能拼版引擎，在线体验</h2>
-          <p>模拟电子发票自动拼版：根据选中文件数量智能匹配 2/4/6/9 合 1，自动计算最优 A4 纸张方向、格内旋转与真实不可打印边距。</p>
+          <h2>一张 A4 纸，可以放几张凭证？</h2>
+          <p>调整横版凭证数量，比较不同拼版方式的用纸量。此处按单面模拟，实际边距以打印机预览为准。</p>
         </div>
 
         <div class="playground-shell reveal">
@@ -160,8 +157,8 @@
       <div class="container">
         <div class="section-head reveal">
           <span class="eyebrow">CAPABILITIES</span>
-          <h2>为真实办公打印场景打磨</h2>
-          <p>每个细节都直击痛点：不用再逐个开 Word / PDF，不用担心驱动忽略黑白，也不用忍受乱序打印。</p>
+          <h2>从收集材料到交付成稿</h2>
+          <p>同一批材料中，报告可以只打奇数页，凭证可以两张合印，其他文件保留各自的设置。</p>
         </div>
 
         <div class="bento-grid">
@@ -169,48 +166,48 @@
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
             </div>
-            <h3>自由分组拼版 · 想拼哪几个就拼哪几个</h3>
-            <p>不再是“要么全单文件、要么全部拼”。按住 <kbd>Ctrl</kbd> / <kbd>Shift</kbd> 选中任意文件点「合并拼版」，根据页数自动智能匹配 2/4/6/9 合 1；同一队列里可以同时存在多个彩色分组条拼版组与独立文件。</p>
+            <h3>拖入文件，随时调整队列</h3>
+            <p>从资源管理器或聊天工具拖入文件，也可以用 Ctrl + V 粘贴。拖动行调整顺序，Ctrl + D 复制任务，Ctrl + Z 撤销队列操作。正常退出后可恢复上一次队列。</p>
           </article>
 
           <article class="bento-card spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg>
             </div>
-            <h3>Win11 一级右键菜单</h3>
-            <p>原生 Rust COM 扩展（IExplorerCommand + 稀疏包），无需展开「显示更多选项」，突破 15 文件上限；安装程序内可自由勾选是否注册。</p>
+            <h3>从右键菜单开始</h3>
+            <p>选中文件或文件夹，右键即可发送到批量打印队列。安装时可选装 Windows 11 一级菜单，绿色版也可以在程序内启用。</p>
           </article>
 
           <article class="bento-card spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
             </div>
-            <h3>多页高清预览与缩放</h3>
-            <p>按打印机真实不可打印边距绘制，超界部分标红警示；支持页码直跳、滚轮翻页、<code>Ctrl + 滚轮</code> 动态 2400px 高清缩放与拖拽平移。</p>
+            <h3>按页筛选，放大核对</h3>
+            <p>点击奇数页或偶数页直接填入，点 × 恢复全部页。也可输入 2-4, 7, 10-。预览会标出超出可打印区域的内容。</p>
           </article>
 
           <article class="bento-card spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6M9 15l3 3 3-3"/></svg>
             </div>
-            <h3>内置矢量合并导出 PDF</h3>
-            <p>按列表顺序、页码范围与拼版布局直接输出单个 PDF，彩色模式下保留原 PDF 矢量清晰度与可选文字，彻底摆脱虚拟打印机弹窗。</p>
+            <h3>按预览导出 PDF</h3>
+            <p>导出全部或选中任务，保留队列顺序和拼版布局。单版彩色 PDF 也能按原页面尺寸合并。</p>
           </article>
 
           <article class="bento-card spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M8 13h8M8 17h5"/></svg>
             </div>
-            <h3>Office / PDF / 图片 / 文本</h3>
-            <p>Word / Excel / PPT 自动调用本机已安装的 Office 套件后台转 PDF 并缓存；图片自动 EXIF 纠偏；文本自动识别 UTF-8 / GBK 分页。</p>
+            <h3>按组拼版，按文件设定</h3>
+            <p>选择几张凭证合并拼版，打印或导出会包含整组。取消拼版后恢复每张 1 页，保留各文件原来的其他设置。</p>
           </article>
 
           <article class="bento-card bento-wide spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
             </div>
-            <h3>拖拽排序 · 页码范围 · 双保险黑白</h3>
-            <p>列表直接拖拽调整顺序（支持按名称/时间/类型/大小/页数升降序）；支持 <code>2-4, 7, 10-</code> / <code>奇数</code> / <code>偶数</code> 独立页码范围；黑白打印采用「驱动 DEVMODE + 程序 8 位灰度」双保险。</p>
+            <h3>提交前确认，失败后可重试</h3>
+            <p>Office 文件转换完成后再输出。大批量打印前可核对份数和预计用纸，失败项可以单独重试。启动时自动检查更新，确认后下载并校验，重启时恢复队列。</p>
           </article>
         </div>
       </div>
@@ -264,8 +261,11 @@
 
         <div class="panel-box spotlight reveal">
           <h3>快捷操作</h3>
-          <p class="box-desc">键鼠结合，处理几十份文件行云流水。</p>
+          <p class="box-desc">焦点在文件队列时使用以下快捷键。</p>
           <ul class="shortcut-list">
+            <li><span>粘贴文件 / 复制任务</span><span><kbd>Ctrl + V</kbd> / <kbd>Ctrl + D</kbd></span></li>
+            <li><span>全选 / 取消选择</span><span><kbd>Ctrl + A</kbd> / <kbd>Esc</kbd></span></li>
+            <li><span>撤销队列操作</span><kbd>Ctrl + Z</kbd></li>
             <li><span>调整队列顺序</span><span><kbd>鼠标拖拽</kbd> / <kbd>Alt + ↑↓</kbd></span></li>
             <li><span>多选合并拼版 / 批量改参数</span><span><kbd>Ctrl</kbd> / <kbd>Shift</kbd> + 单击</span></li>
             <li><span>移除选中文件</span><span><kbd>Delete</kbd> / 行内 ×</span></li>
@@ -284,7 +284,7 @@
         <div class="section-head reveal">
           <span class="eyebrow">GET STARTED</span>
           <h2>下载安装</h2>
-          <p id="download-subtitle">当前最新稳定版 <strong id="latest-tag">v0.2.1</strong> · 免费开源（MIT License），提供标准安装版与绿色便携版。</p>
+          <p id="download-subtitle"><strong id="latest-tag">GitHub 稳定版</strong> · Windows x64 · MIT 开源许可。Office 文档转换需要本机安装 Microsoft Office、WPS 或 LibreOffice。</p>
         </div>
 
         <div class="download-grid">
@@ -328,11 +328,22 @@
         <div class="section-head reveal">
           <span class="eyebrow">CHANGELOG</span>
           <h2>更新记录</h2>
-          <p>快速迭代，持续打磨原生打印与排版体验。</p>
+          <p>旧版本可从本页下载新版。自 v0.3.0 起，程序会在启动时检查更新，确认后才会安装。</p>
         </div>
 
         <div class="changelog-list">
           <article class="release-item is-latest reveal">
+            <div class="release-meta"><span class="release-tag">v0.3.0</span><span class="release-date">2026-12</span></div>
+            <div class="release-body">
+              <h3>文件拖放、页码快捷选择与自动检查更新</h3>
+              <ul>
+                <li>支持从聊天工具或资源管理器拖入与粘贴文件，新增队列撤销、复制和恢复。</li>
+                <li>一键选择奇偶页，清空恢复全部页。优化大图切换、行内删除和取消拼版。</li>
+                <li>新增打印前确认、失败项重试与选中导出。升级时保存队列，绿色版启动异常时尝试回滚。</li>
+              </ul>
+            </div>
+          </article>
+          <article class="release-item reveal">
             <div class="release-meta">
               <span class="release-tag">v0.2.1</span>
               <span class="release-date">2026-12</span>
@@ -383,7 +394,7 @@
   </footer>
 
   <!-- Lightbox -->
-  <div class="lightbox" id="lightbox" aria-hidden="true">
+  <div class="lightbox" role="dialog" aria-modal="true" aria-label="工作台截图" id="lightbox" aria-hidden="true">
     <button class="lightbox-close" id="lightbox-close" type="button" aria-label="关闭大图">✕</button>
     <img id="lightbox-img" src="./assets/main.png" alt="高清界面大图" />
   </div>

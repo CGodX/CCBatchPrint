@@ -1,4 +1,4 @@
-import { Button, CheckBox, ComboBox, SpinBox, ScrollView, GroupBox, ProgressIndicator, LineEdit, Palette } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, SpinBox, ScrollView, ProgressIndicator, LineEdit, Palette } from "std-widgets.slint";
 
 export struct FileRow {
     id: int,
@@ -21,6 +21,28 @@ component Label inherits Text {
     font-size: 13px;
 }
 
+global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> ink: dark ? #94c6ff : #115da6;
+    out property <color> action: dark ? #88bfff : #1965b4;
+    out property <color> on-action: dark ? #0d2544 : #ffffff;
+    out property <color> muted: dark ? #b2bdcc : #506175;
+    out property <color> desk: dark ? #252e3a : #e3eaf2;
+    out property <color> chrome: dark ? #26272a : #f6f8fb;
+    out property <color> line: dark ? #41454b : #ced6df;
+    out property <color> alert: dark ? #ff9994 : #b42621;
+}
+
+component Heading inherits Label {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
 component Field inherits HorizontalLayout {
     in property <string> label;
     spacing: 8px;
@@ -40,15 +62,18 @@ component ToolBtn inherits Rectangle {
     in property <bool> accent-tint: false;
     in property <bool> icon-right: false;
     in property <bool> compact: false;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
     callback clicked();
 
     height: compact ? 28px : 32px;
     border-radius: 5px;
-    border-width: primary ? 0px : 1px;
-    border-color: accent-tint ? Palette.accent-background.transparentize(0.55) : Palette.border;
-    background: !enabled ? (primary ? Palette.accent-background.transparentize(0.6) : transparent)
-        : primary ? (ta.pressed ? Palette.accent-background.darker(0.15) : ta.has-hover ? Palette.accent-background.brighter(0.08) : Palette.accent-background)
-        : accent-tint ? (ta.pressed ? Palette.accent-background.transparentize(0.68) : ta.has-hover ? Palette.accent-background.transparentize(0.76) : Palette.accent-background.transparentize(0.84))
+    border-width: nav.has-focus ? 2px : primary ? 0px : 1px;
+    border-color: nav.has-focus ? (primary ? Theme.on-action : Theme.action) : accent-tint ? Theme.action.transparentize(0.55) : Palette.border;
+    background: !enabled ? (primary ? Theme.action.transparentize(0.6) : transparent)
+        : primary ? (ta.pressed ? Theme.action.darker(0.15) : ta.has-hover ? Theme.action.brighter(0.08) : Theme.action)
+        : accent-tint ? (ta.pressed ? Theme.action.transparentize(0.68) : ta.has-hover ? Theme.action.transparentize(0.76) : Theme.action.transparentize(0.84))
         : (ta.pressed ? Palette.alternate-background.darker(0.08) : ta.has-hover ? Palette.alternate-background : Palette.control-background);
     opacity: enabled ? 1.0 : 0.48;
 
@@ -63,14 +88,14 @@ component ToolBtn inherits Rectangle {
                 source: root.icon;
                 width: compact ? 13px : 15px;
                 height: compact ? 13px : 15px;
-                colorize: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
+                colorize: primary ? Theme.on-action : (accent-tint ? Theme.ink : Palette.foreground);
             }
         }
         if root.text != "": Text {
             text: root.text;
             font-size: compact ? 12px : 13px;
             font-weight: primary ? 600 : 400;
-            color: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
+            color: primary ? Theme.on-action : (accent-tint ? Theme.ink : Palette.foreground);
             vertical-alignment: center;
         }
         if root.icon-right: VerticalLayout {
@@ -79,11 +104,18 @@ component ToolBtn inherits Rectangle {
                 source: root.icon;
                 width: compact ? 13px : 15px;
                 height: compact ? 13px : 15px;
-                colorize: primary ? Palette.accent-foreground : (accent-tint ? Palette.accent-background : Palette.foreground);
+                colorize: primary ? Theme.on-action : (accent-tint ? Theme.ink : Palette.foreground);
             }
         }
     }
 
+    nav := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: enabled ? pointer : default;
@@ -96,10 +128,17 @@ component IconBtn inherits Rectangle {
     in property <image> icon;
     in property <bool> enabled: true;
     in property <bool> danger: false;
+    out property <bool> hovered: ta.has-hover;
+    in property <string> description;
+    accessible-role: button;
+    accessible-label: description;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
     callback clicked();
 
     width: 28px;
     height: 28px;
+    border-width: nav.has-focus ? 2px : 0px;
+    border-color: Theme.action;
     border-radius: 5px;
     background: !enabled ? transparent
         : ta.pressed ? Palette.alternate-background.darker(0.1)
@@ -116,6 +155,13 @@ component IconBtn inherits Rectangle {
         colorize: danger && ta.has-hover ? #e0433e : Palette.foreground;
     }
 
+    nav := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: enabled ? pointer : default;
@@ -127,6 +173,7 @@ component FileItem inherits Rectangle {
     in property <FileRow> item;
     in property <int> index;
     in property <bool> is-dragging;
+    in property <bool> can-remove;
     callback row-down(int, length, bool, bool);
     callback row-move(int, length);
     callback row-up(int, bool, bool);
@@ -134,8 +181,8 @@ component FileItem inherits Rectangle {
     callback remove-one();
 
     height: 56px;
-    background: item.selected ? Palette.selection-background.transparentize(0.76)
-        : (touch.has-hover || close-ta.has-hover ? Palette.alternate-background : transparent);
+    background: item.selected ? Theme.action.transparentize(Theme.dark ? 0.82 : 0.89)
+        : (touch.has-hover || remove-btn.hovered ? Palette.alternate-background : transparent);
     border-radius: 5px;
     opacity: is-dragging ? 0.35 : 1.0;
 
@@ -153,12 +200,12 @@ component FileItem inherits Rectangle {
         height: item.group-id > 0 ? parent.height - 4px : parent.height - 16px;
         y: item.group-id > 0 ? 2px : 8px;
         border-radius: 1.5px;
-        background: item.group-id > 0 ? root.group-color : (item.current ? Palette.accent-background : transparent);
+        background: item.group-id > 0 ? root.group-color : (item.current ? Theme.action : transparent);
     }
 
     HorizontalLayout {
         padding-left: 8px;
-        padding-right: 8px;
+        padding-right: root.width - remove-btn.x + 4px;
         spacing: 6px;
         alignment: stretch;
 
@@ -242,40 +289,20 @@ component FileItem inherits Rectangle {
                 Text {
                     text: item.summary;
                     font-size: 11px;
-                    color: Palette.accent-background;
+                    color: Theme.action;
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
             }
         }
-
-        // 悬停时显示单个移除按钮
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 22px;
-                height: 22px;
-                border-radius: 4px;
-                visible: touch.has-hover || close-ta.has-hover;
-                background: close-ta.has-hover ? #d1343830 : transparent;
-                Image {
-                    source: @image-url("icons/close.svg");
-                    width: 12px;
-                    height: 12px;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    colorize: close-ta.has-hover ? #e0433e : Palette.foreground.transparentize(0.3);
-                }
-                close-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.remove-one(); }
-                }
-            }
-        }
     }
 
+    // 点击和拖动只覆盖左侧内容，右侧始终留给移除按钮。
     touch := TouchArea {
-        width: parent.width - 30px;
+        x: 0px;
+        y: 0px;
+        width: remove-btn.x;
+        height: parent.height;
         mouse-cursor: is-dragging ? grabbing : default;
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
@@ -290,6 +317,19 @@ component FileItem inherits Rectangle {
             }
         }
         double-clicked => { root.double-clicked(); }
+    }
+
+    remove-btn := IconBtn {
+        width: 36px;
+        height: 36px;
+        x: parent.width - self.width - 10px;
+        y: (parent.height - self.height) / 2;
+        icon: @image-url("icons/close.svg");
+        description: "从队列移除 " + root.item.name;
+        danger: true;
+        enabled: root.can-remove;
+        opacity: !self.enabled ? 0.3 : self.hovered || touch.has-hover ? 1 : 0.62;
+        clicked => { root.remove-one(); }
     }
 }
 
@@ -345,7 +385,7 @@ export component AppWindow inherits Window {
     in property <bool> has-preview;
     in property <string> preview-info;
     in property <string> preview-warning;
-    in property <string> preview-message: "右键文件/文件夹，或点击上方「添加」开始";
+    in property <string> preview-message: "拖入文件或文件夹，或按 Ctrl+V 粘贴";
     in property <int> preview-page;
     in property <int> preview-pages;
     in-out property <string> preview-page-text: "1";
@@ -373,10 +413,19 @@ export component AppWindow inherits Window {
 
     callback add-files();
     callback add-folder();
+    callback paste-files();
+    callback check-update();
+    in property <string> update-label: "检查更新";
+    in property <string> app-version;
+    in-out property <bool> update-open;
+    in property <string> update-message;
+    in property <bool> updating;
+    in property <bool> update-available;
     callback remove-selected();
     callback remove-at(int);
     callback clear-all();
     callback select-all();
+    callback clear-selection();
     callback row-pressed(int, bool, bool);
     callback open-file(int);
     callback recursive-toggled(bool);
@@ -388,7 +437,7 @@ export component AppWindow inherits Window {
     callback merge-selected();
     callback unmerge-selected();
     callback printer-changed(int);
-    callback settings-changed();
+    callback settings-changed(int);
     callback page-range-edited(string);
     callback save-defaults();
     callback prev-page();
@@ -400,15 +449,61 @@ export component AppWindow inherits Window {
     callback zoom-reset();
     callback print-all();
     callback print-selected();
-    callback export-pdf();
+    callback export-pdf(bool, bool);
+    callback retry-failed();
+    callback undo();
+    callback duplicate();
+    callback restore();
+    callback cancel-download();
+    in property <bool> downloading;
+    in property <float> download-progress;
+    in property <bool> can-undo;
+    in property <bool> can-restore;
+    in property <bool> can-retry;
+    in property <bool> waiting;
+    in property <bool> scanning;
+    in property <bool> transferring;
+    in property <bool> mixed-range;
+    in property <int> output-count;
+    property <bool> export-open;
+    property <bool> export-selection;
+    property <bool> preserve-pdf;
+    function set-range(value: string) {
+        root.page-range = value;
+        root.page-range-edited(value);
+    }
     callback cancel-print();
     callback toggle-menu();
 
-    property <bool> busy: root.printing || root.exporting;
+    property <bool> busy: root.printing || root.exporting || root.waiting;
 
     forward-focus: key-handler;
     key-handler := FocusScope {
+        width: root.width;
+        height: root.height;
         key-pressed(e) => {
+            if (root.export-open) {
+                if (e.text == Key.Escape) { root.export-open = false; return accept; }
+                return reject;
+            }
+            if (root.update-open && e.text == Key.Escape) {
+                root.update-open = false;
+                return accept;
+            }
+            if (root.update-open) { return reject; }
+            if (range-input.has-focus && e.text == Key.Escape) { key-handler.focus(); return accept; }
+            if (range-input.has-focus) { return reject; }
+            if (e.modifiers.control && (e.text == "v" || e.text == "V")) {
+                if (!root.busy) { root.paste-files(); }
+                return accept;
+            }
+            if (root.busy) { return reject; }
+            if (e.modifiers.control && (e.text == "z" || e.text == "Z") && root.can-undo) { root.undo(); return accept; }
+            if (e.modifiers.control && (e.text == "d" || e.text == "D") && root.has-selection) { root.duplicate(); return accept; }
+            if (e.text == Key.Escape && root.has-selection) {
+                root.clear-selection();
+                return accept;
+            }
             if (e.text == Key.Delete) { root.remove-selected(); return accept; }
             if (e.modifiers.alt && e.text == Key.UpArrow) { root.move-up(); return accept; }
             if (e.modifiers.alt && e.text == Key.DownArrow) { root.move-down(); return accept; }
@@ -422,20 +517,37 @@ export component AppWindow inherits Window {
         }
 
         VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
             // ───── 顶部工具栏 ─────
             Rectangle {
-                background: Palette.alternate-background;
-                height: 48px;
+                background: Theme.chrome;
+                height: 56px;
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 12px;
-                    padding-top: 8px;
-                    padding-bottom: 8px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
                     spacing: 8px;
                     alignment: stretch;
+                    Image {
+                        source: @image-url("icon.png");
+                        width: 32px;
+                        height: 32px;
+                    }
+                    if root.width >= 1140px: Heading { text: "CCBatchPrint"; font-size: 16px; }
+                    VerticalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        alignment: center;
+                        Rectangle { width: 1px; height: 22px; background: Theme.line; }
+                    }
                     ToolBtn {
                         icon: @image-url("icons/file-add.svg");
                         text: "添加文件";
+                        accent-tint: true;
                         enabled: !root.busy;
                         clicked => { root.add-files(); }
                     }
@@ -454,37 +566,61 @@ export component AppWindow inherits Window {
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
+                    if root.can-restore: Button {
+                        text: "恢复上次队列";
+                        enabled: !root.busy && !root.scanning && !root.transferring;
+                        clicked => { root.restore(); }
+                    }
                     ToolBtn {
                         icon: @image-url("icons/menu.svg");
                         text: root.menu-installed ? "移除右键菜单" : "安装右键菜单";
                         clicked => { root.toggle-menu(); }
                     }
+                    ToolBtn {
+                        icon: @image-url("icons/update.svg");
+                        text: root.update-label;
+                        primary: root.update-available;
+                        clicked => {
+                            root.update-open = true;
+                            if (!root.updating && !root.update-available) { root.check-update(); }
+                        }
+                    }
                 }
             }
 
+            Rule {}
             HorizontalLayout {
                 vertical-stretch: 1;
-                padding: 10px;
-                spacing: 10px;
+                spacing: 0px;
 
                 // ───── 左：文件队列 ─────
                 VerticalLayout {
-                    width: 356px;
-                    spacing: 6px;
+                    width: clamp(root.width * 0.275, 310px, 416px);
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-bottom: 10px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        height: 44px;
+                        padding-top: 8px;
+                        spacing: 8px;
+                        Heading { text: "文件队列"; }
+                        Label {
+                            text: root.list-summary;
+                            color: Theme.muted;
+                            horizontal-stretch: 1;
+                            horizontal-alignment: right;
+                            overflow: elide;
+                        }
+                    }
+                    Rule {}
 
-                    // 精简为单行队列顶栏：统计 + 排序 + 全选/清空图标
                     HorizontalLayout {
                         spacing: 4px;
                         height: 32px;
-                        alignment: stretch;
-                        Label {
-                            text: root.list-summary;
-                            font-weight: 600;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                        }
+
                         ComboBox {
-                            width: 92px;
+                            width: 96px;
                             model: root.sort-options;
                             current-index <=> root.sort-index;
                             enabled: !root.busy;
@@ -493,14 +629,29 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             IconBtn {
+                                description: root.sort-desc ? "切换为升序" : "切换为降序";
                                 icon: root.sort-desc ? @image-url("icons/sort-desc.svg") : @image-url("icons/sort-asc.svg");
                                 enabled: root.sort-index > 0 && !root.busy;
                                 clicked => { root.toggle-sort-order(); }
                             }
                         }
+                        Rectangle { horizontal-stretch: 1; }
+                        IconBtn {
+                            icon: @image-url("icons/undo.svg");
+                            description: "撤销队列操作 Ctrl+Z";
+                            enabled: root.can-undo && !root.busy;
+                            clicked => { root.undo(); }
+                        }
+                        IconBtn {
+                            icon: @image-url("icons/duplicate.svg");
+                            description: "复制选中任务 Ctrl+D";
+                            enabled: root.has-selection && !root.busy;
+                            clicked => { root.duplicate(); }
+                        }
                         VerticalLayout {
                             alignment: center;
                             IconBtn {
+                                description: "全选文件";
                                 icon: @image-url("icons/select-all.svg");
                                 enabled: root.files.length > 0 && !root.busy;
                                 clicked => { root.select-all(); }
@@ -509,6 +660,7 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             IconBtn {
+                                description: "清空队列";
                                 icon: @image-url("icons/trash.svg");
                                 danger: true;
                                 enabled: root.files.length > 0 && !root.busy;
@@ -521,9 +673,9 @@ export component AppWindow inherits Window {
                     if root.can-merge || root.can-unmerge: Rectangle {
                         height: 38px;
                         border-radius: 6px;
-                        background: Palette.accent-background.transparentize(0.88);
+                        background: Theme.action.transparentize(0.88);
                         border-width: 1px;
-                        border-color: Palette.accent-background.transparentize(0.65);
+                        border-color: Theme.action.transparentize(0.65);
                         HorizontalLayout {
                             padding-left: 10px;
                             padding-right: 6px;
@@ -534,7 +686,7 @@ export component AppWindow inherits Window {
                             Text {
                                 text: "已选 " + root.selected-count + " 项";
                                 font-size: 12px;
-                                color: Palette.accent-background;
+                                color: Theme.action;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                             }
@@ -564,9 +716,6 @@ export component AppWindow inherits Window {
 
                     Rectangle {
                         vertical-stretch: 1;
-                        border-width: 1px;
-                        border-color: Palette.border;
-                        border-radius: 6px;
                         clip: true;
 
                         ScrollView {
@@ -584,6 +733,7 @@ export component AppWindow inherits Window {
                                     width: parent.width - 4px;
                                     item: row;
                                     index: i;
+                                    can-remove: !root.busy && !root.drag-active;
                                     is-dragging: root.drag-active && root.drag-from == i;
                                     row-down(idx, y-pos, ctrl, shift) => {
                                         key-handler.focus();
@@ -626,37 +776,55 @@ export component AppWindow inherits Window {
                                     width: parent.width - 12px;
                                     height: 2px;
                                     y: clamp(root.drop-to * 56px + 1px, 1px, parent.height - 3px);
-                                    background: Palette.accent-background;
+                                    background: Theme.action;
                                     border-radius: 1px;
                                 }
                             }
                         }
 
-                        if root.files.length == 0: Text {
-                            text: "暂无文件\n\n支持 PDF、Word / Excel / PPT、图片、文本\n多选文件后可点击「合并拼版」将指定文件拼到一张纸";
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            wrap: word-wrap;
-                            width: parent.width - 40px;
-                            color: Palette.foreground.transparentize(0.5);
-                            font-size: 12px;
+                        if root.files.length == 0: VerticalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            HorizontalLayout {
+                                alignment: center;
+                                Image { source: @image-url("icons/queue.svg"); width: 26px; height: 26px; colorize: Theme.muted; }
+                            }
+                            Label { text: "队列为空"; horizontal-alignment: center; color: Theme.muted; }
                         }
                     }
-                    Text {
-                        text: "拖拽调整顺序 · Ctrl/Shift 多选可合并拼版 · Delete 移除";
-                        font-size: 11px;
-                        color: Palette.foreground.transparentize(0.5);
+                    Rule {}
+                    Label {
+                        text: root.files.length == 0 ? "支持 PDF、Office 文档、图片和文本" : "Ctrl+A 全选   Esc 取消选择   Delete 移除";
+                        font-size: 12px;
+                        color: Theme.muted;
+                        height: 24px;
                     }
                 }
+                Rectangle { width: 1px; background: Theme.line; }
 
                 // ───── 中：预览 ─────
                 VerticalLayout {
                     horizontal-stretch: 1;
-                    spacing: 6px;
+                    spacing: 0px;
+                    HorizontalLayout {
+                        height: 52px;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 10px;
+                        Heading { text: "打印预览"; }
+                        Label {
+                            horizontal-stretch: 1;
+                            text: root.preview-info;
+                            overflow: elide;
+                            horizontal-alignment: right;
+                            color: Theme.muted;
+                            font-size: 12px;
+                        }
+                    }
+                    Rule {}
                     preview-box := Rectangle {
                         vertical-stretch: 1;
-                        background: #7c828c;
-                        border-radius: 6px;
+                        background: Theme.desk;
                         clip: true;
 
                         property <float> ratio: root.preview.width / max(1, root.preview.height);
@@ -685,9 +853,37 @@ export component AppWindow inherits Window {
                                 image-fit: fill;
                             }
                         }
-                        if !root.has-preview: Text {
+                        if root.files.length == 0: VerticalLayout {
+                            alignment: center;
+                            spacing: 12px;
+                            HorizontalLayout {
+                                alignment: center;
+                                Image { source: @image-url("icons/sheets.svg"); width: 132px; height: 116px; }
+                            }
+                            Heading { text: "拖入文件或文件夹"; font-size: 20px; horizontal-alignment: center; }
+                            Label {
+                                text: "从聊天窗口或资源管理器拖入，或按 Ctrl+V 粘贴";
+                                horizontal-alignment: center;
+                                color: Theme.muted;
+                                wrap: word-wrap;
+                            }
+                            Rectangle { height: 2px; }
+                            HorizontalLayout {
+                                alignment: center;
+                                ToolBtn {
+                                    width: 122px;
+                                    height: 36px;
+                                    icon: @image-url("icons/file-add.svg");
+                                    text: "选择文件";
+                                    primary: true;
+                                    enabled: !root.busy;
+                                    clicked => { root.add-files(); }
+                                }
+                            }
+                        }
+                        if root.files.length > 0 && !root.has-preview: Text {
                             text: root.preview-message;
-                            color: white;
+                            color: Palette.foreground;
                             font-size: 14px;
                             wrap: word-wrap;
                             horizontal-alignment: center;
@@ -719,9 +915,19 @@ export component AppWindow inherits Window {
                             double-clicked => { root.zoom-reset(); }
                         }
                     }
-                    HorizontalLayout {
+                    if root.preview-warning != "": Label {
+                        text: root.preview-warning;
+                        horizontal-alignment: center;
+                        color: Theme.alert;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if root.has-preview: HorizontalLayout {
                         spacing: 6px;
-                        height: 28px;
+                        height: 52px;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
+                        alignment: center;
                         ToolBtn {
                             compact: true;
                             icon: @image-url("icons/prev.svg");
@@ -734,7 +940,7 @@ export component AppWindow inherits Window {
                             height: 28px;
                             border-radius: 5px;
                             border-width: 1px;
-                            border-color: page-input.has-focus ? Palette.accent-background : Palette.border;
+                            border-color: page-input.has-focus ? Theme.action : Palette.border;
                             background: Palette.control-background;
                             opacity: root.has-preview ? 1.0 : 0.45;
                             HorizontalLayout {
@@ -862,181 +1068,329 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            Text {
-                                text: root.preview-info;
-                                font-size: 12px;
-                                color: Palette.foreground.transparentize(0.3);
-                                horizontal-alignment: right;
-                                overflow: elide;
-                            }
-                            if root.preview-warning != "": Text {
-                                text: root.preview-warning;
-                                font-size: 12px;
-                                color: #e0433e;
-                                horizontal-alignment: right;
-                                overflow: elide;
-                            }
-                        }
                     }
                 }
+                Rectangle { width: 1px; background: Theme.line; }
 
-                // ───── 右：设置 ─────
+                // ───── 右：打印参数 ─────
                 VerticalLayout {
-                    width: 296px;
-                    spacing: 8px;
-                    GroupBox {
-                        title: "打印机";
-                        vertical-stretch: 0;
+                    width: clamp(root.width * 0.245, 286px, 356px);
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 12px;
+                    Heading { text: "打印设置"; height: 52px; }
+                    Rule {}
+                    ScrollView {
+                        vertical-stretch: 1;
                         VerticalLayout {
+                            width: parent.visible-width;
+                            padding-top: 12px;
+                            padding-right: 6px;
+                            spacing: root.height < 770px ? 5px : 10px;
                             alignment: start;
+                            Label { text: "打印机"; font-weight: 600; }
                             ComboBox {
                                 model: root.printers;
                                 current-index <=> root.printer-index;
-                                enabled: !root.busy;
+                                enabled: !root.busy && root.printers.length > 0;
                                 selected => { root.printer-changed(self.current-index); }
                             }
-                        }
-                    }
-                    GroupBox {
-                        title: root.editing-group ? "拼版组设置" : "打印设置";
-                        vertical-stretch: 0;
-                        enabled: root.has-selection && !root.busy;
-                        VerticalLayout {
-                            spacing: 6px;
-                            Text {
-                                text: root.settings-target;
-                                font-size: 12px;
-                                color: Palette.accent-background;
-                                overflow: elide;
+                            Rule {}
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Label { text: root.editing-group ? "拼版组" : "应用到"; font-weight: 600; }
+                                Label {
+                                    text: root.settings-target;
+                                    font-size: 12px;
+                                    color: Theme.muted;
+                                    horizontal-stretch: 1;
+                                    horizontal-alignment: right;
+                                    overflow: elide;
+                                }
                             }
                             Field {
-                                label: "每张";
+                                label: "每张页数";
                                 ComboBox {
+                                    enabled: root.has-selection && !root.busy;
                                     model: root.nup-options;
                                     current-index <=> root.nup-index;
-                                    selected => { root.settings-changed(); }
+                                    selected => { root.settings-changed(0); }
                                 }
                             }
                             Field {
                                 label: "方向";
                                 ComboBox {
+                                    enabled: root.has-selection && !root.busy;
                                     model: root.orientation-options;
                                     current-index <=> root.orientation-index;
-                                    selected => { root.settings-changed(); }
+                                    selected => { root.settings-changed(1); }
                                 }
                             }
                             Field {
                                 label: "颜色";
                                 ComboBox {
+                                    enabled: root.has-selection && !root.busy;
                                     model: root.color-options;
                                     current-index <=> root.color-index;
-                                    selected => { root.settings-changed(); }
+                                    selected => { root.settings-changed(2); }
                                 }
                             }
                             Field {
                                 label: "纸张";
                                 ComboBox {
+                                    enabled: root.has-selection && !root.busy;
                                     model: root.paper-options;
                                     current-index <=> root.paper-index;
-                                    selected => { root.settings-changed(); }
+                                    selected => { root.settings-changed(3); }
                                 }
                             }
                             Field {
                                 label: "缩放";
                                 ComboBox {
+                                    enabled: root.has-selection && !root.busy && root.nup-index == 0;
                                     model: root.fit-options;
                                     current-index <=> root.fit-index;
-                                    enabled: root.nup-index == 0;
-                                    selected => { root.settings-changed(); }
+                                    selected => { root.settings-changed(4); }
                                 }
                             }
                             Field {
                                 label: "单双面";
                                 ComboBox {
+                                    enabled: root.has-selection && !root.busy;
                                     model: root.duplex-options;
                                     current-index <=> root.duplex-index;
-                                    selected => { root.settings-changed(); }
+                                    selected => { root.settings-changed(5); }
                                 }
                             }
                             Field {
                                 label: "份数";
                                 SpinBox {
+                                    enabled: root.has-selection && !root.busy;
                                     minimum: 1;
                                     maximum: 999;
                                     value <=> root.copies;
-                                    edited => { root.settings-changed(); }
+                                    edited => { root.settings-changed(6); }
                                 }
                             }
+                            Rule {}
+                            HorizontalLayout {
+                                spacing: 6px;
+                                height: 28px;
+                                Label { text: "页码范围"; font-weight: 600; horizontal-stretch: 1; }
+                                for choice in ["奇数页", "偶数页"]: Button {
+                                    text: choice;
+                                    enabled: root.has-paged-selection && !root.busy;
+                                    primary: root.page-range == choice;
+                                    clicked => { root.set-range(choice); }
+                                }
+                            }
+                            Rectangle {
+                                height: 34px;
+                                border-radius: 4px;
+                                background: Palette.control-background;
+                                border-width: range-input.has-focus ? 2px : 1px;
+                                border-color: root.page-range-error != "" ? Theme.alert : range-input.has-focus ? Theme.action : Theme.line;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 3px;
+                                    spacing: 4px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        clip: true;
+                                        if root.page-range == "": Label {
+                                            width: parent.width;
+                                            horizontal-alignment: left;
+                                            text: root.mixed-range ? "多个页码范围" : "全部页";
+                                            color: Theme.muted;
+                                        }
+                                        range-input := TextInput {
+                                            accessible-label: "页码范围";
+                                            width: parent.width;
+                                            height: parent.height;
+                                            font-size: 13px;
+                                            vertical-alignment: center;
+                                            single-line: true;
+                                            enabled: root.has-paged-selection && !root.busy;
+                                            color: Palette.foreground;
+                                            text <=> root.page-range;
+                                            edited => { root.page-range-edited(self.text); }
+                                            accepted => { key-handler.focus(); }
+                                        }
+                                    }
+                                    if root.page-range != "" || root.mixed-range: VerticalLayout {
+                                        alignment: center;
+                                        IconBtn {
+                                            icon: @image-url("icons/close.svg");
+                                            description: "清空页码范围，恢复全部页";
+                                            enabled: root.has-paged-selection && !root.busy;
+                                            clicked => { root.set-range(""); key-handler.focus(); }
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: root.page-range-error != "" ? root.page-range-error : "留空打印全部页，例如 2-4, 7, 10-";
+                                font-size: 12px;
+                                color: root.page-range-error != "" ? Theme.alert : Theme.muted;
+                                wrap: word-wrap;
+                            }
                             Button {
-                                text: "设为新文件默认设置";
+                                text: "保存为新文件默认设置";
+                                enabled: root.has-selection && !root.busy;
                                 clicked => { root.save-defaults(); }
                             }
                         }
                     }
-                    GroupBox {
-                        title: "页码范围（选中文件）";
-                        vertical-stretch: 0;
-                        enabled: root.has-paged-selection && !root.busy;
-                        VerticalLayout {
-                            spacing: 4px;
-                            LineEdit {
-                                text <=> root.page-range;
-                                placeholder-text: "全部（例：2-4, 7, 10- 或 奇数/偶数）";
-                                edited(t) => { root.page-range-edited(t); }
-                            }
-                            Text {
-                                text: root.page-range-error != "" ? root.page-range-error : "留空 = 全部页（拼版组内每个文件可单独设置）";
-                                font-size: 11px;
-                                color: root.page-range-error != "" ? #e0433e : Palette.foreground.transparentize(0.5);
-                                wrap: word-wrap;
-                            }
+                }
+            }
+            Rule {}
+            // ───── 底部：任务反馈和输出 ─────
+            Rectangle {
+                height: 60px;
+                background: Theme.chrome;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 4px;
+                        Label {
+                            text: root.status-text != "" ? root.status-text : "就绪";
+                            color: Theme.muted;
+                            overflow: elide;
                         }
+                        if root.printing: ProgressIndicator { progress: root.progress; height: 5px; }
                     }
-                    Rectangle { vertical-stretch: 1; }
-                    if root.printing: VerticalLayout {
-                        spacing: 6px;
-                        ProgressIndicator {
-                            progress: root.progress;
-                            height: 6px;
-                        }
-                        Button {
-                            text: "取消打印";
-                            clicked => { root.cancel-print(); }
-                        }
+                    if root.can-retry && !root.busy: Button {
+                        text: "重试失败项";
+                        clicked => { root.retry-failed(); }
                     }
-                    if root.status-text != "": Text {
-                        text: root.status-text;
-                        font-size: 12px;
-                        wrap: word-wrap;
-                        color: Palette.foreground.transparentize(0.25);
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        ToolBtn {
-                            horizontal-stretch: 1;
-                            icon: @image-url("icons/export-pdf.svg");
-                            text: root.exporting ? "导出中…" : "导出 PDF";
-                            enabled: root.files.length > 0 && !root.busy;
-                            clicked => { root.export-pdf(); }
-                        }
-                        ToolBtn {
-                            horizontal-stretch: 1;
-                            icon: @image-url("icons/print.svg");
-                            text: "打印选中";
-                            enabled: root.has-selection && !root.busy && root.printers.length > 0;
-                            clicked => { root.print-selected(); }
-                        }
+                    if root.printing || root.waiting: Button {
+                        text: root.waiting ? "取消等待" : "取消打印";
+                        clicked => { root.cancel-print(); }
                     }
                     ToolBtn {
+                        width: 124px;
+                        height: 36px;
+                        icon: @image-url("icons/export-pdf.svg");
+                        text: root.exporting ? "导出中…" : "导出 PDF";
+                        enabled: root.files.length > 0 && !root.busy && !root.scanning && !root.transferring;
+                        clicked => { root.export-selection = false; root.export-open = true; }
+                    }
+                    ToolBtn {
+                        width: 148px;
+                        height: 36px;
+                        icon: @image-url("icons/print.svg");
+                        text: root.has-selection ? "打印选中 (" + root.output-count + ")" : "打印选中";
+                        enabled: root.has-selection && !root.scanning && !root.transferring && !root.busy && root.printers.length > 0;
+                        clicked => { root.print-selected(); }
+                    }
+                    ToolBtn {
+                        width: 148px;
                         height: 36px;
                         icon: @image-url("icons/print.svg");
                         text: "全部打印";
                         primary: true;
-                        enabled: root.files.length > 0 && !root.busy && root.printers.length > 0;
+                        enabled: root.files.length > 0 && !root.scanning && !root.transferring && !root.busy && root.printers.length > 0;
                         clicked => { root.print-all(); }
+                    }
+                }
+            }
+        }
+
+        if root.export-open: TouchArea {
+            clicked => { root.export-open = false; }
+        }
+        if root.export-open: Rectangle {
+            width: 352px;
+            height: 230px;
+            x: root.width - 454px;
+            y: root.height - 286px;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000036;
+            TouchArea {}
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Heading { text: "导出 PDF"; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "全部 (" + root.files.length + ")"; primary: !root.export-selection; clicked => { root.export-selection = false; } }
+                    Button { text: "选中 (" + root.output-count + ")"; enabled: root.has-selection; primary: root.export-selection; clicked => { root.export-selection = true; } }
+                }
+                CheckBox { text: "原样合并单版彩色 PDF"; checked <=> root.preserve-pdf; }
+                Label { text: root.preserve-pdf ? "单版彩色 PDF 保留原页面大小，其他按布局导出。" : "按预览排版，每个任务导出一份。选中范围包含整组。"; wrap: word-wrap; color: Theme.muted; font-size: 12px; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Button { text: "取消"; clicked => { root.export-open = false; } }
+                    Button { text: "选择保存位置"; primary: true; clicked => { root.export-open = false; root.export-pdf(root.export-selection,root.preserve-pdf); } }
+                }
+            }
+        }
+        // 更新面板独立于打印和导出状态，检查完成后原位反馈。
+        if root.update-open: TouchArea {
+            width: root.width;
+            height: root.height;
+            clicked => { root.update-open = false; }
+        }
+        if root.update-open: Rectangle {
+            width: 316px;
+            x: root.width - self.width - 12px;
+            y: 50px;
+            height: root.downloading ? 205px : 176px;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 5px;
+            drop-shadow-color: #00000036;
+            TouchArea {}
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 8px;
+                    Heading { text: "软件更新"; }
+                    Label {
+                        text: "当前版本 " + root.app-version;
+                        color: Theme.muted;
+                        font-size: 12px;
+                        horizontal-stretch: 1;
+                    }
+                    IconBtn {
+                        icon: @image-url("icons/close.svg");
+                        description: "关闭更新面板";
+                        clicked => { root.update-open = false; }
+                    }
+                }
+                Rule {}
+                Label {
+                    text: root.update-message;
+                    vertical-stretch: 1;
+                    wrap: word-wrap;
+                }
+                if root.updating: ProgressIndicator { indeterminate: !root.downloading || root.download-progress <= 0; progress: root.download-progress; height: 4px; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    if root.downloading: Button { text: "取消下载"; clicked => { root.cancel-download(); } }
+                    if !root.downloading: ToolBtn {
+                        icon: @image-url("icons/update.svg");
+                        text: root.update-available ? root.update-label : "重新检查";
+                        enabled: !root.updating && (!root.update-available || !root.busy);
+                        primary: true;
+                        clicked => { root.check-update(); }
                     }
                 }
             }

@@ -54,10 +54,19 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "${APP}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-; 结束占用右键扩展 DLL 的 COM Surrogate（dllhost）与正在运行的程序，便于覆盖/删除文件
+; 只检查本次安装目录，允许用户保存队列后重试
 !macro StopRunning
-  nsExec::Exec 'taskkill /F /IM ${EXE}'
-  nsExec::Exec `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process dllhost -ErrorAction SilentlyContinue | Where-Object { $$_.Modules.ModuleName -contains 'ccbatchprint_shell.dll' } | Stop-Process -Force"`
+  check_exe:
+  IfFileExists "$INSTDIR\${EXE}" 0 done_check
+  ClearErrors
+  FileOpen $0 "$INSTDIR\${EXE}" a
+  IfErrors locked_exe
+  FileClose $0
+  Goto done_check
+  locked_exe:
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "请关闭 $INSTDIR\${EXE} 后重试。" /SD IDCANCEL IDRETRY check_exe
+  Abort
+  done_check:
 !macroend
 
 Function .onInit
@@ -70,6 +79,9 @@ FunctionEnd
 
 ; 通过 explorer 启动，使程序以普通权限运行（右键菜单注册到当前登录用户）
 Function LaunchAsUser
+  ReadEnvStr $0 "CCBP_SETUP_HELPER"
+  StrCmp $0 "1" 0 +2
+  Return
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXE}"'
 FunctionEnd
 

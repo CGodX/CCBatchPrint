@@ -260,6 +260,7 @@ pub fn print_sheets(
                     let rw = (rect.w * k).round().max(1.0) as u32;
                     let rh = (rect.h * k).round().max(1.0) as u32;
                     let img = render(cell, rw, rh)?;
+                    if cancel.load(Ordering::Relaxed) { bail!("已取消"); }
                     // 打印机 DC 原点 = 可打印区域左上角
                     blit(
                         hdc,
@@ -276,6 +277,7 @@ pub fn print_sheets(
                 bail!("EndPage 失败");
             }
         }
+        if cancel.load(Ordering::Relaxed) { bail!("已取消"); }
         if EndDoc(hdc) <= 0 {
             bail!("EndDoc 失败");
         }

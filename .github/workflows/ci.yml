@@ -14,5 +14,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run unit tests
         run: cargo test -p ccbatchprint
+      - name: Test portable upgrade and rollback
+        shell: powershell
+        run: ./scripts/test-portable-update.ps1
       - name: Check shell extension
         run: cargo check -p ccbatchprint_shell

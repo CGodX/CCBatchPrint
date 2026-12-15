@@ -27,7 +27,7 @@ try {
     $zip = "dist/CCBatchPrint-$ver-win-x64.zip"
     for ($i = 0; $i -lt 5; $i++) {
         try { Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force -ErrorAction Stop; break }
-        catch { Start-Sleep -Seconds 2 }
+        catch { if ($i -eq 4) { throw }; Start-Sleep -Seconds 2 }
     }
 
     # NSIS 安装包（自动查找 PATH / 系统安装 / vendor/nsis）
@@ -48,16 +48,8 @@ try {
         throw "未找到 makensis.exe（请安装 NSIS 或将便携版放入 vendor/nsis）"
     }
 
-    # 同步一份解压目录到 dist/CCBatchPrint（先自动关闭正在运行的旧进程与占用 DLL 的 dllhost）
+    # 仅覆盖发布产物，不强制终止用户进程或清理用户文件。
     $out = "dist/CCBatchPrint"
-    Get-Process ccbatchprint -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    if (Test-Path $out) {
-        Get-Process dllhost -ErrorAction SilentlyContinue |
-            Where-Object { $_.Modules.FileName -contains (Resolve-Path "$out/ccbatchprint_shell.dll" -ErrorAction SilentlyContinue).Path } |
-            Stop-Process -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Milliseconds 300
-        Remove-Item -Recurse -Force $out -ErrorAction Stop
-    }
     New-Item -ItemType Directory -Force $out | Out-Null
     Copy-Item "$stage/*" $out
 

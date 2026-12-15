@@ -668,18 +668,23 @@ dependencies = [
 
 [[package]]
 name = "ccbatchprint"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
+ "cc",
  "directories",
  "encoding_rs",
  "image",
  "natord",
  "pdfium-render",
+ "raw-window-handle",
  "rfd",
+ "semver",
  "serde",
+ "serde_json",
  "slint",
  "slint-build",
+ "tempfile",
  "toml",
  "walkdir",
  "windows 0.101.0",
@@ -688,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "ccbatchprint_shell"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "windows 0.101.0",
  "windows-core 0.101.0",
@@ -4286,6 +4291,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]

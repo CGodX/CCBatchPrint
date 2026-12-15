@@ -20,6 +20,13 @@ jobs:
       - name: Run unit tests
         run: cargo test -p ccbatchprint
 
+      - name: Verify release version and portable upgrade
+        shell: powershell
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw "Tag must match v$version" }
+          ./scripts/test-portable-update.ps1
+
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis -y --no-progress
@@ -70,7 +77,11 @@ jobs:
           fi
           {
             echo "body<<EOF"
-            git log --pretty=format:"- %s (%h)" "$RANGE"
+            if [ -f "releases/$GITHUB_REF_NAME.md" ]; then
+              cat "releases/$GITHUB_REF_NAME.md"
+            else
+              git log --pretty=format:"- %s (%h)" "$RANGE"
+            fi
             echo ""
             echo "EOF"
           } >> "$GITHUB_OUTPUT"

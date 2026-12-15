@@ -239,6 +239,7 @@ pub struct Job {
     pub settings: PrintSettings,
     /// 拼版组编号：None = 独立文件；Some(g) = 与同组文件连续拼版
     pub group: Option<u32>,
+    pub before_group: Option<PrintSettings>,
     /// 页码范围，空 = 全部
     pub page_range: String,
     pub selected: bool,

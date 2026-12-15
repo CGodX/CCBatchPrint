@@ -39,10 +39,31 @@ pub struct Group {
 }
 
 pub enum Request {
-    Inspect { id: u64, path: PathBuf, kind: FileKind },
-    Preview { generation: u64, items: Vec<PlanItem>, settings: PrintSettings, sheet: usize, printer: Option<String>, long_edge: u32 },
-    Print { groups: Vec<Group>, printer: String },
-    Export { groups: Vec<Group>, path: PathBuf },
+    Inspect {
+        id: u64,
+        path: PathBuf,
+        kind: FileKind,
+    },
+    Preview {
+        generation: u64,
+        items: Vec<PlanItem>,
+        settings: PrintSettings,
+        sheet: usize,
+        printer: Option<String>,
+        long_edge: u32,
+    },
+    Print {
+        groups: Vec<Group>,
+        printer: String,
+        cancel: Arc<AtomicBool>,
+    },
+    Export {
+        groups: Vec<Group>,
+        path: PathBuf,
+        printer: Option<String>,
+        preserve: bool,
+    },
+    Retain(Vec<PathBuf>),
 }
 
 pub enum Event {
@@ -57,19 +78,18 @@ pub enum Event {
 #[derive(Clone)]
 pub struct Worker {
     tx: Sender<Request>,
-    pub cancel: Arc<AtomicBool>,
 }
 
 impl Worker {
     pub fn spawn(on_event: impl Fn(Event) + Send + 'static) -> Self {
         let (tx, rx) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
-        let c = cancel.clone();
+
         std::thread::Builder::new()
             .name("render-worker".into())
-            .spawn(move || State::new(c).run(rx, on_event))
+            .spawn(move || State::new(cancel).run(rx, on_event))
             .expect("spawn worker");
-        Self { tx, cancel }
+        Self { tx }
     }
 
     pub fn send(&self, r: Request) {
@@ -85,28 +105,67 @@ fn bind_pdfium() -> Option<&'static Pdfium> {
     Some(Box::leak(Box::new(Pdfium::new(bindings))))
 }
 
-/// 已打开文档的 LRU 缓存
+type Stamp = (u64, std::time::SystemTime);
+
+pub fn stamp(path: &Path) -> std::io::Result<Stamp> {
+    let m = std::fs::metadata(path)?;
+    Ok((m.len(), m.modified()?))
+}
+
+struct OpenDoc {
+    path: PathBuf,
+    stamp: Stamp,
+    doc: Doc,
+    bytes: usize,
+}
+
 pub struct DocCache {
     pdfium: Option<&'static Pdfium>,
-    docs: Vec<(PathBuf, Doc)>,
+    docs: Vec<OpenDoc>,
 }
 
 impl DocCache {
-    pub fn get(&mut self, path: &Path, kind: FileKind) -> Result<&Doc> {
-        if let Some(pos) = self.docs.iter().position(|(p, _)| p == path) {
-            let entry = self.docs.remove(pos);
-            self.docs.insert(0, entry);
-        } else {
-            let d = Doc::open(self.pdfium, path, kind)?;
-            self.docs.insert(0, (path.to_path_buf(), d));
-            self.docs.truncate(DOC_CACHE);
-        }
-        Ok(&self.docs[0].1)
+    // 一张纸用到的文档在导出期间必须同时存活，写完再回收。
+    fn trim(&mut self, minimum: usize) {
+        let mut bytes = 0;
+        let n = self
+            .docs
+            .iter()
+            .take(DOC_CACHE)
+            .take_while(|d| {
+                bytes += d.bytes;
+                bytes <= 192 * 1024 * 1024
+            })
+            .count();
+        self.docs.truncate(n.max(minimum));
     }
 
-    /// 只读查找（需先 get 过）
-    pub fn peek(&self, path: &Path) -> Option<&Doc> {
-        self.docs.iter().find(|(p, _)| p == path).map(|(_, d)| d)
+    fn load(&mut self, path: &Path, kind: FileKind) -> Result<()> {
+        let version = stamp(path)?;
+        if let Some(pos) = self.docs.iter().position(|d| d.path == path) {
+            let entry = self.docs.remove(pos);
+            if entry.stamp == version {
+                self.docs.insert(0, entry);
+                return Ok(());
+            }
+        }
+        let doc = Doc::open(self.pdfium, path, kind)?;
+        let bytes = match &doc {
+            Doc::Image(img) => img.as_bytes().len(),
+            _ => version.0 as usize,
+        };
+        self.docs.insert(0, OpenDoc { path: path.to_owned(), stamp: version, doc, bytes });
+        Ok(())
+    }
+
+    fn get(&mut self, path: &Path, kind: FileKind) -> Result<&Doc> {
+        self.load(path, kind)?;
+        self.trim(1);
+        Ok(&self.docs[0].doc)
+    }
+
+    fn peek(&self, path: &Path) -> Option<&Doc> {
+        self.docs.iter().find(|d| d.path == path).map(|d| &d.doc)
     }
 }
 
@@ -114,7 +173,7 @@ struct State {
     cache: DocCache,
     geom: HashMap<(String, Paper, PageOrient), Geometry>,
     /// 最近一次排版结果（翻页时复用）
-    last_plan: Option<(Vec<PlanItem>, PrintSettings, Option<String>, Vec<Sheet>)>,
+    last_plan: Option<(Vec<PlanItem>, PrintSettings, Option<String>, Vec<Sheet>, Vec<Stamp>, bool)>,
     cancel: Arc<AtomicBool>,
 }
 
@@ -124,11 +183,22 @@ impl State {
     }
 
     fn run(mut self, rx: Receiver<Request>, on_event: impl Fn(Event)) {
-        while let Ok(first) = rx.recv() {
+        let mut backlog = std::collections::VecDeque::new();
+        while let Some(first) = backlog.pop_front().or_else(|| rx.recv().ok()) {
             // 合并积压请求：预览只保留最后一个
             let mut batch = vec![first];
+            while batch.len() < 16 && !backlog.is_empty() {
+                batch.push(backlog.pop_front().unwrap());
+            }
             while let Ok(r) = rx.try_recv() {
                 batch.push(r);
+            }
+            // 每批最多检查一小组文档，优先处理最新预览。
+            batch.sort_by_key(|r| matches!(r, Request::Inspect { .. }));
+            if batch.len() > 16 {
+                for r in batch.split_off(16).into_iter().rev() {
+                    backlog.push_front(r);
+                }
             }
             let last_preview = batch.iter().rposition(|r| matches!(r, Request::Preview { .. }));
             for (i, req) in batch.into_iter().enumerate() {
@@ -153,12 +223,22 @@ impl State {
                             Err(e) => on_event(Event::PreviewFailed { generation, message: e.to_string() }),
                         }
                     }
-                    Request::Print { groups, printer } => self.print(groups, &printer, &on_event),
-                    Request::Export { groups, path } => {
-                        let result = self.export(&groups, &path).map(|n| (path, n)).map_err(|e| e.to_string());
+                    Request::Print { groups, printer, cancel } => {
+                        self.cancel = cancel;
+                        self.print(groups, &printer, &on_event);
+                    }
+                    Request::Retain(paths) => {
+                        let paths: std::collections::HashSet<_> = paths.into_iter().collect();
+                        self.cache.docs.retain(|d| paths.contains(&d.path));
+                        self.last_plan = None;
+                    }
+                    Request::Export { groups, path, printer, preserve } => {
+                        let result =
+                            self.export(&groups, &path, printer.as_deref(), preserve).map(|n| (path, n)).map_err(|e| e.to_string());
                         on_event(Event::ExportFinished { result });
                     }
                 }
+                self.cache.trim(0);
             }
         }
     }
@@ -210,14 +290,26 @@ impl State {
     }
 
     #[allow(clippy::type_complexity)]
-    fn preview(&mut self, items: &[PlanItem], s: &PrintSettings, sheet: usize, printer: Option<&str>, long_edge: u32) -> Result<(RgbaImage, usize, usize, String, String)> {
+    fn preview(
+        &mut self,
+        items: &[PlanItem],
+        s: &PrintSettings,
+        sheet: usize,
+        printer: Option<&str>,
+        long_edge: u32,
+    ) -> Result<(RgbaImage, usize, usize, String, String)> {
         let printer_s = printer.map(str::to_string);
-        let cached = self.last_plan.as_ref().filter(|(i, st, p, _)| i == items && st == s && *p == printer_s).map(|(_, _, _, sh)| sh.clone());
+        let versions = items.iter().map(|it| stamp(&it.path)).collect::<std::io::Result<Vec<_>>>()?;
+        let cached = self
+            .last_plan
+            .as_ref()
+            .filter(|(i, st, p, _, v, _)| i == items && st == s && *p == printer_s && *v == versions)
+            .map(|(_, _, _, sh, _, real)| (sh.clone(), *real));
         let (sheets, real) = match cached {
-            Some(sh) => (sh, printer.is_some()),
+            Some(hit) => hit,
             None => {
                 let (sh, real) = self.plan(items, s, printer)?;
-                self.last_plan = Some((items.to_vec(), *s, printer_s, sh.clone()));
+                self.last_plan = Some((items.to_vec(), *s, printer_s, sh.clone(), versions, real));
                 (sh, real)
             }
         };
@@ -237,7 +329,8 @@ impl State {
         if !real {
             info.push_str(" · 未连接打印机，按模拟边距预览");
         }
-        let warning = if sh.overflow { "内容超出可打印区域，标红部分不会被打印".to_string() } else { String::new() };
+        let warning =
+            if sh.overflow { "内容超出可打印区域，标红部分不会被打印".to_string() } else { String::new() };
         Ok((canvas, idx, total, info, warning))
     }
 
@@ -302,7 +395,6 @@ impl State {
     }
 
     fn print(&mut self, groups: Vec<Group>, printer: &str, on_event: &impl Fn(Event)) {
-        self.cancel.store(false, Ordering::Relaxed);
         self.geom.clear();
         self.last_plan = None;
         let total: usize = groups.iter().map(|g| g.ids.len()).sum();
@@ -319,6 +411,7 @@ impl State {
                     ok += n;
                     JobStatus::Done
                 }
+                Err(_) if self.cancel.load(Ordering::Relaxed) => JobStatus::Pending,
                 Err(e) => {
                     failed += n;
                     JobStatus::Failed(e.to_string())
@@ -351,16 +444,16 @@ impl State {
     }
 
     /// 所有组按顺序合并导出为一个 PDF
-    fn export(&mut self, groups: &[Group], path: &Path) -> Result<usize> {
+    fn export(&mut self, groups: &[Group], path: &Path, printer: Option<&str>, preserve: bool) -> Result<usize> {
         let pdfium = self.cache.pdfium.ok_or_else(|| anyhow!("缺少 pdfium，无法导出 PDF"))?;
         let mut out = PdfWriter::new(pdfium)?;
         for group in groups {
             let s = &group.settings;
             let mono = s.color == ColorMode::Mono;
-            let (sheets, _) = self.plan(&group.items, s, None)?;
+            let (sheets, _) = self.plan(&group.items, s, printer)?;
             for sheet in &sheets {
                 // 1 版且非黑白：PDF 页面原样复制
-                if s.nup == Nup::One && !mono {
+                if preserve && s.nup == Nup::One && !mono {
                     let cell = &sheet.cells[0];
                     let it = &group.items[cell.src.item];
                     if let Doc::Pdf(src) = self.cache.get(&it.path, it.kind)? {
@@ -371,16 +464,19 @@ impl State {
                 // 先确保本张纸用到的文档都已打开，再只读访问
                 for cell in &sheet.cells {
                     let it = &group.items[cell.src.item];
-                    self.cache.get(&it.path, it.kind)?;
+                    self.cache.load(&it.path, it.kind)?;
                 }
                 let cache = &self.cache;
                 out.write_sheet(sheet, mono, |cell| {
                     let it = &group.items[cell.src.item];
                     cache.peek(&it.path).ok_or_else(|| anyhow!("文档未打开"))
                 })?;
+                self.cache.trim(0);
             }
         }
-        out.save(path)?;
+        let tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+        out.save(tmp.path())?;
+        tmp.persist(path)?;
         Ok(out.page_count())
     }
 }
@@ -397,7 +493,13 @@ pub mod dev {
         Ok(PlanItem { path, kind, range: range.to_string() })
     }
 
-    pub fn preview(paths: Vec<PathBuf>, range: &str, sheet: usize, s: PrintSettings, printer: Option<&str>) -> Result<(RgbaImage, usize, String, String)> {
+    pub fn preview(
+        paths: Vec<PathBuf>,
+        range: &str,
+        sheet: usize,
+        s: PrintSettings,
+        printer: Option<&str>,
+    ) -> Result<(RgbaImage, usize, String, String)> {
         let items = paths.into_iter().map(|p| item(p, range)).collect::<Result<Vec<_>>>()?;
         let mut st = State::new(Arc::new(AtomicBool::new(false)));
         let (img, _, sheets, info, warn) = st.preview(&items, &s, sheet, printer, PREVIEW_LONG_EDGE as u32)?;
@@ -415,6 +517,49 @@ pub mod dev {
         let items = paths.into_iter().map(|p| item(p, range)).collect::<Result<Vec<_>>>()?;
         let mut st = State::new(Arc::new(AtomicBool::new(false)));
         let group = Group { ids: vec![0], name: "dev".into(), items, settings: s };
-        st.export(&[group], output)
+        st.export(&[group], output, None, false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reload_image_replaced_at_same_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source.png");
+        let mut cache = DocCache { pdfium: None, docs: vec![] };
+        for width in [16, 256] {
+            RgbaImage::new(width, 100).save(&path).unwrap();
+            let Doc::Image(img) = cache.get(&path, FileKind::Image).unwrap() else { panic!() };
+            assert_eq!(img.width(), width);
+            assert_eq!(cache.docs.len(), 1);
+        }
+    }
+
+    #[test]
+    fn cancellation_before_dispatch_prevents_submission() {
+        let state = State {
+            cache: DocCache { pdfium: None, docs: vec![] },
+            geom: HashMap::new(),
+            last_plan: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+        };
+        let (tx, rx) = channel();
+        let token = Arc::new(AtomicBool::new(false));
+        tx.send(Request::Print {
+            groups: vec![Group { ids: vec![1], name: "cancel".into(), items: vec![], settings: PrintSettings::default() }],
+            printer: String::new(),
+            cancel: token.clone(),
+        })
+        .unwrap();
+        token.store(true, Ordering::Relaxed);
+        drop(tx);
+        let finished = std::cell::Cell::new(false);
+        state.run(rx, |e| {
+            assert!(matches!(e, Event::PrintFinished { ok: 0, failed: 0, cancelled: true }));
+            finished.set(true);
+        });
+        assert!(finished.get());
     }
 }

@@ -1,6 +1,11 @@
 use std::path::{Path, PathBuf};
 
 fn main() {
+    println!("cargo:rerun-if-changed=src/transfer.cpp");
+    cc::Build::new().cpp(true).file("src/transfer.cpp").flag_if_supported("/EHsc").compile("transfer");
+    for lib in ["ole32", "shell32", "user32", "uuid"] {
+        println!("cargo:rustc-link-lib={lib}");
+    }
     let config = slint_build::CompilerConfiguration::new().with_style("fluent".into());
     slint_build::compile_with_config("ui/app.slint", config).expect("slint build failed");
 

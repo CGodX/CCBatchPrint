@@ -3,7 +3,7 @@ members = [".", "shellext", "tools/icongen"]
 
 [package]
 name = "ccbatchprint"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 description = "Windows 批量打印工具：右键文件/文件夹 → 逐文件配置 → 预览 → 打印"
 
@@ -16,7 +16,11 @@ natord = "1.0.9"
 pdfium-render = "0.9.7"
 rfd = "0.18.0"
 serde = { version = "1.0.230", features = ["derive"] }
-slint = "1.19.1"
+slint = { version = "1.19.1", features = ["raw-window-handle-06"] }
+raw-window-handle = "0.6"
+tempfile = "3"
+semver = "1"
+serde_json = "1"
 toml = "1.2.3"
 walkdir = "2"
 winreg = "0.56.0"
@@ -36,6 +40,7 @@ windows = { version = "0.101.0", features = [
 ] }
 
 [build-dependencies]
+cc = "1"
 slint-build = "1.19.1"
 
 [profile.dev.package."*"]

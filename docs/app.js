@@ -14,6 +14,7 @@
         const active = t === tab;
         t.classList.toggle('is-active', active);
         t.setAttribute('aria-selected', String(active));
+        t.tabIndex = active ? 0 : -1;
       });
       Object.entries(images).forEach(([key, img]) => {
         if (img) img.classList.toggle('is-active', key === activeKey);
@@ -28,11 +29,14 @@
     const img = images[activeKey];
     if (!lightbox || !lbImg || !img) return;
     lbImg.src = img.src;
+    lbImg.alt = img.alt;
     lightbox.classList.add('is-open');
     lightbox.setAttribute('aria-hidden', 'false');
+    lbClose.focus();
   };
   const closeLb = () => {
-    if (!lightbox) return;
+    if (!lightbox?.classList.contains('is-open')) return;
+    document.getElementById('open-lightbox').focus();
     lightbox.classList.remove('is-open');
     lightbox.setAttribute('aria-hidden', 'true');
   };
@@ -40,28 +44,12 @@
   document.querySelector('.preview-stage')?.addEventListener('click', openLb);
   lbClose?.addEventListener('click', closeLb);
   lightbox?.addEventListener('click', (e) => { if (e.target === lightbox) closeLb(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLb(); });
-
-  // 2. 3D 视差倾斜与高光反射
-  const frame = document.getElementById('tilt-frame');
-  const sheen = document.getElementById('tilt-sheen');
-  if (frame && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    frame.addEventListener('pointermove', (e) => {
-      const r = frame.getBoundingClientRect();
-      const px = (e.clientX - r.left) / r.width;
-      const py = (e.clientY - r.top) / r.height;
-      const rx = (0.5 - py) * 7;
-      const ry = (px - 0.5) * 9;
-      frame.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-      if (sheen) {
-        sheen.style.setProperty('--sx', `${(px * 100).toFixed(1)}%`);
-        sheen.style.setProperty('--sy', `${(py * 100).toFixed(1)}%`);
-      }
-    });
-    frame.addEventListener('pointerleave', () => {
-      frame.style.transform = 'rotateX(0deg) rotateY(0deg)';
-    });
-  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLb();
+    if (e.key === 'Tab' && lightbox.classList.contains('is-open')) { e.preventDefault(); lbClose.focus(); }
+    if (e.target.matches('.preview-tab') && ['ArrowRight','ArrowLeft'].includes(e.key)) {
+      const next = [...tabs].find(t => t !== e.target);
+      next.focus(); next.click();
+    } });
 
   // 3. Bento / Download 卡片鼠标光斑追踪
   document.querySelectorAll('.spotlight').forEach((card) => {
@@ -86,7 +74,7 @@
     if (n <= 2) return 2;
     if (n <= 4) return 4;
     if (n <= 6) return 6;
-    return 9;
+    return n <= 9 ? 9 : 4;
   }
 
   function renderPlayground() {
@@ -182,10 +170,14 @@
       if (latestTag) latestTag.textContent = tag;
 
       const assets = Array.isArray(data.assets) ? data.assets : [];
+      const count = assets.reduce((n, a) => n + a.download_count, 0);
+      document.getElementById('stat-current').textContent = count.toLocaleString('zh-CN');
+      document.getElementById('stat-date').textContent = data.published_at.slice(0,10);
       const setupAsset = assets.find((a) => a.name && a.name.endsWith('-setup.exe'));
       const zipAsset = assets.find((a) => a.name && a.name.endsWith('.zip'));
 
       if (setupAsset && setupAsset.browser_download_url) {
+        document.getElementById('stat-size').textContent = (setupAsset.size / 1e6).toFixed(1) + ' MB';
         ['dl-win-setup', 'hero-download-btn'].forEach((id) => {
           const btn = document.getElementById(id);
           if (btn) {
@@ -206,5 +198,29 @@
         });
       }
     })
-    .catch(() => {});
+    .catch(() => {
+      document.getElementById('hero-version').textContent = 'GitHub Releases';
+    });
+
+  // GitHub counts asset downloads, including repeat downloads.
+  async function totalDownloads() {
+    let total = 0;
+    for (let page = 1; ; page++) {
+      const response = await fetch('https://api.github.com/repos/CGodX/CCBatchPrint/releases?per_page=100&page=' + page);
+      if (!response.ok) throw new Error('Release list unavailable');
+      const releases = await response.json();
+      for (const release of releases) {
+        for (const asset of release.assets) total += asset.download_count;
+      }
+      if (releases.length < 100) return total;
+    }
+  }
+  totalDownloads().then(n => {
+    document.getElementById('stat-total').textContent = n.toLocaleString('zh-CN');
+  }).catch(() => {
+    const link = document.createElement('a');
+    link.href = 'https://github.com/CGodX/CCBatchPrint/releases';
+    link.textContent = '查看发布页 ↗';
+    document.getElementById('stat-total').replaceChildren(link);
+  });
 })();

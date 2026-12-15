@@ -11,9 +11,95 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 slint::include_modules!();
+mod groups;
+use groups::*;
+mod queue;
+pub(crate) use queue::import_transfer;
+use queue::*;
+mod preview;
+use preview::*;
+mod output;
+mod workspace;
+use output::*;
+use workspace::*;
+pub(crate) fn save_for_update() -> anyhow::Result<()> {
+    workspace::save()
+}
+pub(crate) fn upgrading() {
+    with_app(|a| a.upgrading = true);
+}
+
+// 单张图片只有一页。队列 ID 单调递增，删除并重新加入同一路径也不会复用旧预览。
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ImageKey {
+    id: u64,
+    settings: PrintSettings,
+    printer: i32,
+    long_edge: u32,
+}
+
+#[derive(Clone)]
+struct Frame {
+    image: slint::Image,
+    sheet: usize,
+    sheets: usize,
+    info: SharedString,
+    warning: SharedString,
+}
+
+impl Frame {
+    fn show(self, ui: &AppWindow) {
+        ui.set_preview(self.image);
+        ui.set_has_preview(true);
+        ui.set_preview_page(self.sheet as i32 + 1);
+        ui.set_preview_pages(self.sheets as i32);
+        ui.set_preview_page_text((self.sheet + 1).to_string().into());
+        ui.set_preview_info(self.info);
+        ui.set_preview_warning(self.warning);
+    }
+}
+
+#[derive(Default)]
+struct ImagePreviews {
+    pending: Option<ImageKey>,
+    // 最近显示的排在最前。Slint Image 克隆只增加引用，不复制像素。
+    frames: Vec<(ImageKey, Frame, usize)>,
+}
+
+impl ImagePreviews {
+    fn get(&mut self, key: ImageKey) -> Option<Frame> {
+        let pos = self.frames.iter().position(|entry| entry.0 == key)?;
+        self.frames[..=pos].rotate_right(1);
+        Some(self.frames[0].1.clone())
+    }
+
+    fn insert(&mut self, key: ImageKey, frame: Frame, bytes: usize) {
+        const BUDGET: usize = 48 * 1024 * 1024;
+        self.frames.insert(0, (key, frame, bytes));
+        let mut used = 0;
+        let count = self
+            .frames
+            .iter()
+            .take_while(|entry| {
+                used += entry.2;
+                used <= BUDGET
+            })
+            .count();
+        self.frames.truncate(count);
+    }
+}
 
 /// UI 线程上的全部状态
 struct App {
+    history: Vec<Snapshot>,
+    claimed: bool,
+    upgrading: bool,
+    waiting: Option<(bool, Action)>,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    skipped: usize,
+    scheduled: bool,
+    needs_preview: bool,
+    scans: std::collections::VecDeque<(Vec<PathBuf>, bool, usize)>,
     worker: Worker,
     office: office::Converter,
     config: Config,
@@ -25,6 +111,7 @@ struct App {
     anchor: Option<usize>,
     sheet: usize,
     preview_gen: u64,
+    image_previews: ImagePreviews,
     last_rendered_edge: u32,
     last_wheel: Option<std::time::Instant>,
     rows: Rc<VecModel<FileRow>>,
@@ -47,7 +134,9 @@ fn strs(v: Vec<&str>) -> ModelRc<SharedString> {
 }
 
 pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> anyhow::Result<()> {
+    let transfers = crate::transfer::Transfers::new();
     let ui = AppWindow::new()?;
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     let config = Config::load();
 
     // 打印机：上次使用 > 系统默认 > 第一个
@@ -86,6 +175,15 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
 
     APP.with(|a| {
         *a.borrow_mut() = Some(App {
+            history: vec![],
+            claimed: false,
+            upgrading: false,
+            waiting: None,
+            cancel: None,
+            skipped: 0,
+            scheduled: false,
+            needs_preview: false,
+            scans: Default::default(),
             worker,
             office,
             config,
@@ -97,6 +195,7 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
             anchor: None,
             sheet: 0,
             preview_gen: 0,
+            image_previews: ImagePreviews::default(),
             last_rendered_edge: 1400,
             last_wheel: None,
             rows,
@@ -105,6 +204,7 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
     load_panel(&ui);
     refresh(&ui);
     wire_callbacks(&ui);
+    workspace::wire(&ui, snapshot.is_none());
 
     if listen {
         let weak = ui.as_weak();
@@ -117,11 +217,12 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
     }
 
     if !initial.is_empty() {
-        add_paths(&ui, &initial);
+        if snapshot.is_some() { finish_scan(&ui, scan_files(&initial, ui.get_recursive()), 0) } else { add_paths(&ui, &initial) }
     }
 
     // 安装版（位于 Program Files 且勾选了右键菜单）首次启动：为当前用户自动注册右键菜单
-    let auto_menu = snapshot.is_none() && shell::should_auto_install_menu() && !with_app(|a| a.config.menu_auto_done) && !shell::is_installed();
+    let auto_menu =
+        snapshot.is_none() && shell::should_auto_install_menu() && !with_app(|a| a.config.menu_auto_done) && !shell::is_installed();
     if auto_menu {
         with_app(|a| {
             a.config.menu_auto_done = true;
@@ -142,7 +243,12 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
         });
     }
 
+    let check_updates = snapshot.is_none();
     if let Some(out) = snapshot {
+        if out.ends_with("_odd.png") {
+            ui.set_page_range("奇数页".into());
+            ui.invoke_page_range_edited("奇数页".into());
+        }
         if out.ends_with("_grouped.png") {
             // 自测截图：把第 2、3 个文件合并为拼版组，展示分组条与拼版按钮
             with_app(|a| {
@@ -166,7 +272,11 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
             let ui = w.unwrap();
             let msg = match ui.window().take_snapshot() {
                 Ok(buf) => image::RgbaImage::from_raw(buf.width(), buf.height(), buf.as_bytes().to_vec())
-                    .map(|img| img.save(&out).map(|_| format!("OK {}x{} preview={}", buf.width(), buf.height(), ui.get_has_preview())).unwrap_or_else(|e| e.to_string()))
+                    .map(|img| {
+                        img.save(&out)
+                            .map(|_| format!("OK {}x{} preview={}", buf.width(), buf.height(), ui.get_has_preview()))
+                            .unwrap_or_else(|e| e.to_string())
+                    })
                     .unwrap_or_else(|| "bad buffer".into()),
                 Err(e) => format!("ERR {e}"),
             };
@@ -175,8 +285,47 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
         });
     }
 
-    ui.run()?;
+    let w = ui.as_weak();
+    ui.window().on_close_requested(move || {
+        let ui = w.unwrap();
+        if ui.get_printing() || ui.get_exporting() || ui.get_downloading() || ui.get_scanning() || ui.get_transferring() {
+            if ui.get_downloading() {
+                ui.set_update_open(true);
+            }
+            ui.set_status_text("任务仍在进行，请先取消或等待完成后再退出".into());
+            slint::CloseRequestResponse::KeepWindowShown
+        } else {
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
+    ui.show()?;
+    transfers.attach(&ui);
+    if check_updates {
+        crate::update::attach(&ui);
+    }
+    slint::run_event_loop()?;
+    if check_updates
+        && !with_app(|a| a.upgrading)
+        && let Err(e) = workspace::save()
+    {
+        rfd::MessageDialog::new().set_title("无法保存队列").set_description(e.to_string()).show();
+    }
+    drop(transfers);
+    ui.hide()?;
     Ok(())
+}
+
+fn apply_field(dst: &mut PrintSettings, src: &PrintSettings, field: i32) {
+    match field {
+        0 => dst.nup = src.nup,
+        1 => dst.orientation = src.orientation,
+        2 => dst.color = src.color,
+        3 => dst.paper = src.paper,
+        4 => dst.fit = src.fit,
+        5 => dst.duplex = src.duplex,
+        6 => dst.copies = src.copies,
+        _ => {}
+    }
 }
 
 fn wire_callbacks(ui: &AppWindow) {
@@ -211,10 +360,15 @@ fn wire_callbacks(ui: &AppWindow) {
     let w = ui.as_weak();
     ui.on_remove_selected(move || {
         let ui = w.unwrap();
+        if !ui.get_has_selection() {
+            return;
+        }
         with_app(|a| {
             let cur_id = a.current.and_then(|i| a.jobs.get(i)).map(|j| j.id);
+            remember(a);
             a.jobs.retain(|j| !j.selected);
-            cleanup_groups(a);
+            a.image_previews.frames.retain(|(key, _, _)| a.jobs.iter().any(|j| j.id == key.id));
+            cleanup_groups(&mut a.jobs);
             a.current = cur_id.and_then(|id| a.jobs.iter().position(|j| j.id == id));
             if a.current.is_none() && !a.jobs.is_empty() {
                 a.current = Some(0);
@@ -223,6 +377,8 @@ fn wire_callbacks(ui: &AppWindow) {
             a.anchor = a.current;
             a.sheet = 0;
         });
+        with_app(|a| a.worker.send(Request::Retain(a.jobs.iter().filter_map(|j| j.doc_ref().map(|r| r.0)).collect())));
+        ui.set_status_text("已移除选中文件".into());
         load_panel(&ui);
         refresh(&ui);
     });
@@ -236,8 +392,10 @@ fn wire_callbacks(ui: &AppWindow) {
                 return;
             }
             let cur_id = a.current.and_then(|c| a.jobs.get(c)).map(|j| j.id);
-            a.jobs.remove(i);
-            cleanup_groups(a);
+            remember(a);
+            let removed = a.jobs.remove(i);
+            a.image_previews.frames.retain(|(key, _, _)| key.id != removed.id);
+            cleanup_groups(&mut a.jobs);
             a.current = cur_id.and_then(|id| a.jobs.iter().position(|j| j.id == id));
             if a.current.is_none() && !a.jobs.is_empty() {
                 let next = i.min(a.jobs.len() - 1);
@@ -247,6 +405,8 @@ fn wire_callbacks(ui: &AppWindow) {
             a.anchor = a.current;
             a.sheet = 0;
         });
+        with_app(|a| a.worker.send(Request::Retain(a.jobs.iter().filter_map(|j| j.doc_ref().map(|r| r.0)).collect())));
+        ui.set_status_text("已移除文件".into());
         load_panel(&ui);
         refresh(&ui);
     });
@@ -255,12 +415,16 @@ fn wire_callbacks(ui: &AppWindow) {
     ui.on_clear_all(move || {
         let ui = w.unwrap();
         with_app(|a| {
+            remember(a);
             a.jobs.clear();
+            a.image_previews = ImagePreviews::default();
             a.current = None;
             a.anchor = None;
             a.sheet = 0;
             a.next_group = 1;
         });
+        with_app(|a| a.worker.send(Request::Retain(a.jobs.iter().filter_map(|j| j.doc_ref().map(|r| r.0)).collect())));
+        ui.set_status_text("已清空队列".into());
         load_panel(&ui);
         refresh(&ui);
     });
@@ -274,11 +438,27 @@ fn wire_callbacks(ui: &AppWindow) {
                 a.current = Some(0);
             }
         });
+        load_panel(&ui);
+        update_rows(&ui);
+    });
+
+    let w = ui.as_weak();
+    ui.on_clear_selection(move || {
+        let ui = w.unwrap();
+        with_app(|a| {
+            // 保留预览位置，取消选择后不再沿用上一次 Shift 多选的起点。
+            a.jobs.iter_mut().for_each(|j| j.selected = false);
+            a.anchor = None;
+        });
+        load_panel(&ui);
         update_rows(&ui);
     });
 
     let w = ui.as_weak();
     ui.on_row_pressed(move |i, ctrl, shift| {
+        if w.unwrap().get_waiting() {
+            return;
+        }
         let ui = w.unwrap();
         let i = i as usize;
         let need_preview = with_app(|a| {
@@ -301,8 +481,9 @@ fn wire_callbacks(ui: &AppWindow) {
                 a.jobs[i].selected = true;
                 a.anchor = Some(i);
             }
-            a.current = Some(i);
-            let new_key = (a.jobs[i].group, a.jobs[i].id);
+            let focus = if a.jobs[i].selected { i } else { a.jobs.iter().position(|j| j.selected).unwrap_or(i) };
+            a.current = Some(focus);
+            let new_key = (a.jobs[focus].group, a.jobs[focus].id);
             let same_preview = match (prev_key, new_key) {
                 (Some((Some(g1), _)), (Some(g2), _)) => g1 == g2,
                 (Some((None, id1)), (None, id2)) => id1 == id2,
@@ -331,6 +512,7 @@ fn wire_callbacks(ui: &AppWindow) {
     ui.on_sort_changed(move |i| {
         let ui = w.unwrap();
         with_app(|a| {
+            remember(a);
             a.config.sort = SortKey::from_index(i);
             a.config.save();
             apply_sort(a);
@@ -342,6 +524,7 @@ fn wire_callbacks(ui: &AppWindow) {
     ui.on_toggle_sort_order(move || {
         let ui = w.unwrap();
         let desc = with_app(|a| {
+            remember(a);
             a.config.sort_desc = !a.config.sort_desc;
             a.config.save();
             apply_sort(a);
@@ -375,7 +558,7 @@ fn wire_callbacks(ui: &AppWindow) {
     });
 
     let w = ui.as_weak();
-    ui.on_settings_changed(move || {
+    ui.on_settings_changed(move |field| {
         let ui = w.unwrap();
         let s = PrintSettings {
             orientation: Orientation::from_index(ui.get_orientation_index()),
@@ -391,7 +574,7 @@ fn wire_callbacks(ui: &AppWindow) {
             let touched_groups: HashSet<u32> = a.jobs.iter().filter(|j| j.selected).filter_map(|j| j.group).collect();
             for j in &mut a.jobs {
                 if j.selected || j.group.is_some_and(|g| touched_groups.contains(&g)) {
-                    j.settings = s;
+                    apply_field(&mut j.settings, &s, field);
                 }
             }
             a.sheet = 0;
@@ -402,19 +585,15 @@ fn wire_callbacks(ui: &AppWindow) {
     let w = ui.as_weak();
     ui.on_page_range_edited(move |text| {
         let ui = w.unwrap();
+        ui.set_mixed_range(false);
         let text = text.trim().to_string();
-        match pagerange::validate(&text) {
-            Ok(()) => {
-                ui.set_page_range_error("".into());
-                with_app(|a| {
-                    a.jobs.iter_mut().filter(|j| j.selected && j.kind.paged()).for_each(|j| j.page_range = text.clone());
-                    a.sheet = 0;
-                });
-                refresh(&ui);
+        with_app(|a| {
+            for j in a.jobs.iter_mut().filter(|j| j.selected && j.kind.paged()) {
+                j.page_range = text.clone();
             }
-            Err(_) if text.is_empty() => {}
-            Err(e) => ui.set_page_range_error(e.into()),
-        }
+            a.sheet = 0;
+        });
+        refresh(&ui);
     });
 
     let w = ui.as_weak();
@@ -500,15 +679,15 @@ fn wire_callbacks(ui: &AppWindow) {
     ui.on_zoom_reset(move || set_zoom(&w.unwrap(), 1.0));
 
     let w = ui.as_weak();
-    ui.on_print_all(move || start_print(&w.unwrap(), false));
+    ui.on_print_all(move || submit(&w.unwrap(), false, Action::Print));
     let w = ui.as_weak();
-    ui.on_print_selected(move || start_print(&w.unwrap(), true));
+    ui.on_print_selected(move || submit(&w.unwrap(), true, Action::Print));
     let w = ui.as_weak();
-    ui.on_export_pdf(move || start_export(&w.unwrap()));
-
-    ui.on_cancel_print(move || {
-        with_app(|a| a.worker.cancel.store(true, std::sync::atomic::Ordering::Relaxed));
-    });
+    ui.on_export_pdf(move |selected, preserve| submit(&w.unwrap(), selected, Action::Export(preserve)));
+    let w = ui.as_weak();
+    ui.on_cancel_print(move || cancel(&w.unwrap()));
+    let w = ui.as_weak();
+    ui.on_retry_failed(move || retry(&w.unwrap()));
 
     let w = ui.as_weak();
     ui.on_toggle_menu(move || {
@@ -522,7 +701,9 @@ fn wire_callbacks(ui: &AppWindow) {
             match shell::install() {
                 Ok(r) => ui.set_status_text(
                     match r.modern_menu {
-                        Ok(()) => "已安装：Win11 一级右键菜单、经典菜单和「发送到」。若未立即出现，请重新打开资源管理器窗口".to_string(),
+                        Ok(()) => {
+                            "已安装：Win11 一级右键菜单、经典菜单和「发送到」。若未立即出现，请重新打开资源管理器窗口".to_string()
+                        }
                         Err(e) => format!("已安装经典右键菜单和「发送到」；Win11 一级菜单未安装：{e}"),
                     }
                     .into(),
@@ -534,318 +715,19 @@ fn wire_callbacks(ui: &AppWindow) {
     });
 }
 
-// ───────────────────────── 拼版分组 ─────────────────────────
-
-/// 清除只剩 1 个成员的孤立拼版组
-fn cleanup_groups(a: &mut App) {
-    let mut counts: HashMap<u32, usize> = HashMap::new();
-    for j in &a.jobs {
-        if let Some(g) = j.group {
-            *counts.entry(g).or_default() += 1;
-        }
-    }
-    for j in &mut a.jobs {
-        if let Some(g) = j.group {
-            if counts.get(&g).copied().unwrap_or(0) < 2 {
-                j.group = None;
-            }
-        }
-    }
-}
-
-/// 根据待拼版页数智能推荐每张版数：2→2合1，3~4→4合1，5~6→6合1，7~9→9合1，更多默认4合1
-fn smart_nup(total_pages: usize) -> Nup {
-    match total_pages {
-        0..=2 => Nup::Two,
-        3..=4 => Nup::Four,
-        5..=6 => Nup::Six,
-        7..=9 => Nup::Nine,
-        _ => Nup::Four,
-    }
-}
-
-/// 把选中的 ≥2 个文件合并为一个拼版组（聚集到第一个选中项位置，按页数智能选 2/4/6/9 合 1）
-fn merge_selected(ui: &AppWindow) {
-    let result = with_app(|a| {
-        let first = match a.jobs.iter().position(|j| j.selected) {
-            Some(i) => i,
-            None => return None,
-        };
-        let selected_count = a.jobs.iter().filter(|j| j.selected).count();
-        if selected_count < 2 {
-            return None;
-        }
-        let total_pages: usize = a
-            .jobs
-            .iter()
-            .filter(|j| j.selected)
-            .map(|j| {
-                let total = j.pages.unwrap_or(1);
-                pagerange::parse(&j.page_range, total).map(|v| v.len()).unwrap_or(total).max(1)
-            })
-            .sum();
-        let cur_id = a.current.and_then(|i| a.jobs.get(i)).map(|j| j.id);
-        let mut settings = a.current.and_then(|i| a.jobs.get(i)).unwrap_or(&a.jobs[first]).settings;
-        if settings.nup == Nup::One {
-            settings.nup = smart_nup(total_pages);
-        }
-        let nup_label = settings.nup.label();
-        let gid = a.next_group;
-        a.next_group += 1;
-
-        let mut picked = Vec::with_capacity(selected_count);
-        let mut rest = Vec::with_capacity(a.jobs.len() - selected_count);
-        let mut insert_at = 0usize;
-        for (idx, mut j) in a.jobs.drain(..).enumerate() {
-            if idx == first {
-                insert_at = rest.len();
-            }
-            if j.selected {
-                j.group = Some(gid);
-                j.settings = settings;
-                picked.push(j);
-            } else {
-                rest.push(j);
-            }
-        }
-        let n = picked.len();
-        rest.splice(insert_at..insert_at, picked);
-        a.jobs = rest;
-        cleanup_groups(a);
-        a.config.sort = SortKey::Manual;
-        a.config.save();
-        a.current = cur_id.and_then(|id| a.jobs.iter().position(|j| j.id == id)).or(Some(insert_at));
-        a.anchor = a.current;
-        a.sheet = 0;
-        Some((n, nup_label))
-    });
-    if let Some((count, nup_label)) = result {
-        ui.set_sort_index(0);
-        ui.set_status_text(format!("已将 {count} 个文件合并为拼版组（已智能设为 {nup_label}，右侧可随时调整）").into());
-        load_panel(ui);
-        refresh(ui);
-    }
-}
-
-/// 将选中项移出拼版组（若某组剩余不足 2 个文件则自动解散）
-fn unmerge_selected(ui: &AppWindow) {
-    let changed = with_app(|a| {
-        let mut any = false;
-        for j in &mut a.jobs {
-            if j.selected && j.group.is_some() {
-                j.group = None;
-                any = true;
-            }
-        }
-        if any {
-            cleanup_groups(a);
-            a.sheet = 0;
-        }
-        any
-    });
-    if changed {
-        ui.set_status_text("已取消拼版".into());
-        load_panel(ui);
-        refresh(ui);
-    }
-}
-
-/// 组在列表中的连续区间 [start, end]（包含两端）
-fn group_span(jobs: &[Job], gid: u32) -> Option<(usize, usize)> {
-    let first = jobs.iter().position(|j| j.group == Some(gid))?;
-    let last = jobs.iter().rposition(|j| j.group == Some(gid))?;
-    Some((first, last))
-}
-
-/// 拖拽排序：`from` 为原索引，`to` 为目标插入缝隙（0..=len）
-fn reorder_drag(ui: &AppWindow, from: usize, to: usize) {
-    let moved = with_app(|a| {
-        let n = a.jobs.len();
-        if from >= n {
-            return false;
-        }
-        let mut to = to.min(n);
-        let cur_id = a.current.and_then(|i| a.jobs.get(i)).map(|j| j.id);
-        let from_group = a.jobs[from].group;
-
-        if let Some(gid) = from_group {
-            let Some((gs, ge)) = group_span(&a.jobs, gid) else { return false };
-            if to >= gs && to <= ge + 1 {
-                // 组内调整顺序
-                let target = if to > from { to - 1 } else { to };
-                if target == from {
-                    return false;
-                }
-                let item = a.jobs.remove(from);
-                a.jobs.insert(target, item);
-            } else {
-                // 拖到组外：整组一起移动，并避免插入到其它拼版组中间
-                to = snap_outside_groups(&a.jobs, to, Some(gid));
-                let block: Vec<Job> = a.jobs.drain(gs..=ge).collect();
-                let insert_at = if to > ge { to - block.len() } else { to };
-                a.jobs.splice(insert_at..insert_at, block);
-            }
-        } else {
-            to = snap_outside_groups(&a.jobs, to, None);
-            let target = if to > from { to - 1 } else { to };
-            if target == from {
-                return false;
-            }
-            let item = a.jobs.remove(from);
-            a.jobs.insert(target, item);
-        }
-
-        a.config.sort = SortKey::Manual;
-        a.config.save();
-        a.current = cur_id.and_then(|id| a.jobs.iter().position(|j| j.id == id));
-        a.anchor = a.current;
-        true
-    });
-    if moved {
-        ui.set_sort_index(0);
-        refresh(ui);
-    }
-}
-
-/// 若插入缝隙落在某个拼版组内部，吸附到该组较近的边缘，保证拼版组视觉上始终连续
-fn snap_outside_groups(jobs: &[Job], to: usize, ignore: Option<u32>) -> usize {
-    if to == 0 || to >= jobs.len() {
-        return to;
-    }
-    let left = jobs[to - 1].group;
-    let right = jobs[to].group;
-    if let Some(g) = left {
-        if left == right && Some(g) != ignore {
-            if let Some((gs, ge)) = group_span(jobs, g) {
-                return if to - gs <= (ge + 1) - to { gs } else { ge + 1 };
-            }
-        }
-    }
-    to
-}
-
-// ───────────────────────── 文件加入与排序 ─────────────────────────
-
-/// 加入文件/文件夹（自动去重）
-fn add_paths(ui: &AppWindow, paths: &[PathBuf]) {
-    let found = scan::expand(paths, ui.get_recursive());
-    let added = with_app(|a| {
-        let mut added = 0usize;
-        let first_new = a.jobs.len();
-        for (path, kind) in found {
-            if a.jobs.iter().any(|j| j.path == path) {
-                continue;
-            }
-            let id = a.next_id;
-            a.next_id += 1;
-            if kind == FileKind::Office {
-                a.office.submit(id, path.clone());
-            } else {
-                a.worker.send(Request::Inspect { id, path: path.clone(), kind });
-            }
-            let meta = std::fs::metadata(&path).ok();
-            a.jobs.push(Job {
-                id,
-                path,
-                kind,
-                pdf: None,
-                pages: None,
-                error: None,
-                settings: a.config.defaults,
-                group: None,
-                page_range: String::new(),
-                selected: false,
-                status: JobStatus::Pending,
-                modified: meta.as_ref().and_then(|m| m.modified().ok()).unwrap_or(std::time::UNIX_EPOCH),
-                size: meta.map(|m| m.len()).unwrap_or(0),
-            });
-            added += 1;
-        }
-        if added > 0 && a.current.is_none() {
-            a.current = Some(first_new);
-            a.anchor = Some(first_new);
-            a.jobs[first_new].selected = true;
-            a.sheet = 0;
-        }
-        apply_sort(a);
-        added
-    });
-
-    if added > 0 {
-        ui.set_status_text(format!("已添加 {added} 个文件").into());
-    } else if !paths.is_empty() {
-        ui.set_status_text("没有找到新的可打印文件".into());
-    }
-    load_panel(ui);
-    refresh(ui);
-}
-
-fn cmp_job(x: &Job, y: &Job, key: SortKey, desc: bool) -> std::cmp::Ordering {
-    let name = |j: &Job| file_name(&j.path).to_lowercase();
-    let o = match key {
-        SortKey::Manual => std::cmp::Ordering::Equal,
-        SortKey::Name => natord::compare(&name(x), &name(y)),
-        SortKey::Modified => x.modified.cmp(&y.modified),
-        SortKey::Kind => x.kind.label().cmp(y.kind.label()).then_with(|| natord::compare(&name(x), &name(y))),
-        SortKey::Size => x.size.cmp(&y.size),
-        SortKey::Pages => x.pages.unwrap_or(0).cmp(&y.pages.unwrap_or(0)),
-    };
-    if desc { o.reverse() } else { o }
-}
-
-/// 按当前排序方式重排，同时保持每个拼版组内部连续
-fn apply_sort(a: &mut App) {
-    let key = a.config.sort;
-    if key == SortKey::Manual {
-        return;
-    }
-    let desc = a.config.sort_desc;
-    let cur_id = a.current.and_then(|i| a.jobs.get(i)).map(|j| j.id);
-
-    let mut units: Vec<Vec<Job>> = Vec::new();
-    let mut group_pos: HashMap<u32, usize> = HashMap::new();
-    for j in a.jobs.drain(..) {
-        if let Some(g) = j.group {
-            if let Some(&pos) = group_pos.get(&g) {
-                units[pos].push(j);
-            } else {
-                group_pos.insert(g, units.len());
-                units.push(vec![j]);
-            }
-        } else {
-            units.push(vec![j]);
-        }
-    }
-    for u in &mut units {
-        if u.len() > 1 {
-            u.sort_by(|x, y| cmp_job(x, y, key, desc));
-        }
-    }
-    units.sort_by(|x, y| cmp_job(&x[0], &y[0], key, desc));
-    a.jobs = units.into_iter().flatten().collect();
-    a.current = cur_id.and_then(|id| a.jobs.iter().position(|j| j.id == id));
-    a.anchor = a.current;
-}
-
-/// Alt+↑/↓ 键盘微调顺序
-fn move_selected(ui: &AppWindow, up: bool) {
-    let target = with_app(|a| {
-        let cur = a.current?;
-        let to = if up { cur.checked_sub(1)? } else { (cur + 2).min(a.jobs.len()) };
-        Some((cur, to))
-    });
-    if let Some((from, to)) = target {
-        reorder_drag(ui, from, to);
-    }
-}
-
 // ───────────────────────── 界面刷新与预览 ─────────────────────────
 
 fn load_panel(ui: &AppWindow) {
     let (s, range) = with_app(|a| {
         let cur = a.current.and_then(|i| a.jobs.get(i));
         let s = cur.map(|j| j.settings).unwrap_or(a.config.defaults);
-        (s, cur.map(|j| j.page_range.clone()).unwrap_or_default())
+        (
+            s,
+            cur.filter(|j| j.selected && j.kind.paged())
+                .or_else(|| a.jobs.iter().find(|j| j.selected && j.kind.paged()))
+                .map(|j| j.page_range.clone())
+                .unwrap_or_default(),
+        )
     });
     ui.set_orientation_index(s.orientation.index());
     ui.set_color_index(s.color.index());
@@ -854,8 +736,10 @@ fn load_panel(ui: &AppWindow) {
     ui.set_fit_index(s.fit.index());
     ui.set_nup_index(s.nup.index());
     ui.set_copies(s.copies as i32);
-    ui.set_page_range(range.into());
-    ui.set_page_range_error("".into());
+    let mixed = with_app(|a| a.jobs.iter().any(|j| j.selected && j.kind.paged() && j.page_range != range));
+    ui.set_mixed_range(mixed);
+    ui.set_page_range(if mixed { "".into() } else { range.into() });
+    update_validation(ui);
 }
 
 fn refresh(ui: &AppWindow) {
@@ -888,7 +772,19 @@ fn display_group_numbers(jobs: &[Job]) -> HashMap<u32, i32> {
     map
 }
 
+fn update_validation(ui: &AppWindow) {
+    let error = with_app(|a| {
+        a.jobs.iter().filter(|j| j.selected && j.kind.paged()).find_map(|j| {
+            pagerange::validate(&j.page_range, j.pages)
+                .err()
+                .map(|e| if a.jobs.iter().filter(|j| j.selected).count() > 1 { format!("{} · {e}", file_name(&j.path)) } else { e })
+        })
+    });
+    ui.set_page_range_error(error.unwrap_or_default().into());
+}
+
 fn update_rows(ui: &AppWindow) {
+    update_validation(ui);
     let (summary, selected, paged, can_merge, can_unmerge, editing_group, target) = with_app(|a| {
         let gnums = display_group_numbers(&a.jobs);
         let rows: Vec<FileRow> = a
@@ -916,7 +812,7 @@ fn update_rows(ui: &AppWindow) {
                     },
                     failed: j.error.is_some() || matches!(j.status, JobStatus::Failed(_)),
                     selected: j.selected,
-                    current: a.current == Some(i),
+                    current: j.selected && a.current == Some(i),
                     group_id: gnum,
                     group_label: if gnum > 0 { format!("拼版 {gnum}").into() } else { SharedString::new() },
                 }
@@ -940,16 +836,28 @@ fn update_rows(ui: &AppWindow) {
         let can_merge = selected >= 2 && !all_same_group;
         let can_unmerge = a.jobs.iter().any(|j| j.selected && j.group.is_some());
 
-        let cur_group = a.current.and_then(|i| a.jobs.get(i)).and_then(|j| j.group);
+        let cur_group = a.current.and_then(|i| a.jobs.get(i)).filter(|j| j.selected).and_then(|j| j.group);
         let editing_group = cur_group.is_some();
 
         let total_pages: usize = a.jobs.iter().filter_map(|j| j.pages).sum();
+        let ranged = a.jobs.iter().any(|j| !j.page_range.is_empty());
+        let actual: usize = a
+            .jobs
+            .iter()
+            .filter_map(|j| {
+                if j.page_range.is_empty() { j.pages } else { pagerange::parse(&j.page_range, j.pages?).ok().map(|v| v.len()) }
+            })
+            .sum();
         let summary = if a.jobs.is_empty() {
-            "文件队列".to_string()
+            "0 个文件".to_string()
+        } else if ranged {
+            format!("{} 个文件 · {actual}/{total_pages} 页", a.jobs.len())
         } else {
             format!("{} 个文件 · {} 页", a.jobs.len(), total_pages)
         };
-        let target = if let Some(g) = cur_group {
+        let target = if selected > 1 && !all_same_group {
+            format!("批量修改 {} 个文件", output_jobs(&a.jobs, true).len())
+        } else if let Some(g) = cur_group {
             let gnum = gnums.get(&g).copied().unwrap_or(1);
             let cnt = a.jobs.iter().filter(|j| j.group == Some(g)).count();
             format!("拼版 {gnum}（共 {cnt} 个文件共用此设置）")
@@ -963,7 +871,11 @@ fn update_rows(ui: &AppWindow) {
         (summary, selected, paged, can_merge, can_unmerge, editing_group, target)
     });
     ui.set_list_summary(summary.into());
+    ui.set_can_restore(ui.get_can_restore() && !with_app(|a| a.claimed));
+    ui.set_can_undo(with_app(|a| !a.history.is_empty()));
     ui.set_selected_count(selected as i32);
+    ui.set_output_count(with_app(|a| output_jobs(&a.jobs, true).len()) as i32);
+    ui.set_can_retry(with_app(|a| a.jobs.iter().any(|j| j.error.is_some() || matches!(j.status, JobStatus::Failed(_)))));
     ui.set_has_selection(selected > 0);
     ui.set_has_paged_selection(paged);
     ui.set_can_merge(can_merge);
@@ -972,194 +884,41 @@ fn update_rows(ui: &AppWindow) {
     ui.set_settings_target(target.into());
 }
 
-#[cfg(windows)]
-fn ctrl_down() -> bool {
-    unsafe extern "system" {
-        fn GetAsyncKeyState(vkey: i32) -> i16;
-    }
-    unsafe { (GetAsyncKeyState(0x11) as u16 & 0x8000) != 0 }
-}
-
-#[cfg(not(windows))]
-fn ctrl_down() -> bool {
-    false
-}
-
-fn desired_long_edge(zoom: f32) -> u32 {
-    ((1400.0 * zoom.max(1.0)).round() as u32).clamp(1400, 2400)
-}
-
-fn step_page(ui: &AppWindow, delta: i32) {
-    let total = ui.get_preview_pages().max(1) as usize;
-    let changed = with_app(|a| {
-        let next = if delta < 0 { a.sheet.saturating_sub((-delta) as usize) } else { (a.sheet + delta as usize).min(total - 1) };
-        let c = next != a.sheet;
-        a.sheet = next;
-        c
-    });
-    if changed {
-        ui.set_pan_x(0.0);
-        ui.set_pan_y(0.0);
-        request_preview(ui);
-    }
-}
-
-fn set_zoom(ui: &AppWindow, z: f32) {
-    let mut z = (z * 4.0).round() / 4.0;
-    z = z.clamp(0.5, 3.0);
-    if (z - 1.0).abs() < 0.02 {
-        z = 1.0;
-    }
-    ui.set_zoom(z);
-    if z <= 1.01 {
-        ui.set_pan_x(0.0);
-        ui.set_pan_y(0.0);
-    }
-    let want = desired_long_edge(z);
-    let last = with_app(|a| a.last_rendered_edge);
-    if (want as i32 - last as i32).abs() >= 300 {
-        request_preview(ui);
-    }
-}
-
-fn plan_item(j: &Job) -> Option<PlanItem> {
-    j.doc_ref().map(|(path, kind)| PlanItem { path, kind, range: j.page_range.clone() })
-}
-
-fn request_preview(ui: &AppWindow) {
-    let printer_index = ui.get_printer_index();
-    let long_edge = desired_long_edge(ui.get_zoom());
-    let message: Option<String> = with_app(|a| {
-        let printer = a.printers.get(printer_index.max(0) as usize).cloned();
-        let Some(job) = a.current.and_then(|i| a.jobs.get(i)) else { return Some(String::new()) };
-        let (items, settings) = if let Some(gid) = job.group {
-            let items: Vec<PlanItem> = a.jobs.iter().filter(|j| j.group == Some(gid)).filter_map(plan_item).collect();
-            if items.is_empty() {
-                return Some("等待拼版组内文件就绪…".to_string());
-            }
-            (items, job.settings)
-        } else {
-            match plan_item(job) {
-                Some(it) => (vec![it], job.settings),
-                None => {
-                    return Some(match &job.error {
-                        Some(e) => format!("无法预览：{e}"),
-                        None => "正在转换 Office 文档…".to_string(),
-                    });
-                }
-            }
-        };
-        a.preview_gen += 1;
-        a.last_rendered_edge = long_edge;
-        a.worker.send(Request::Preview { generation: a.preview_gen, items, settings, sheet: a.sheet, printer, long_edge });
-        None
-    });
-    if let Some(msg) = message {
-        ui.set_has_preview(false);
-        ui.set_preview_info("".into());
-        ui.set_preview_warning("".into());
-        ui.set_preview_message(if msg.is_empty() { "右键文件/文件夹选择「用 CCBatchPrint 批量打印」，或点击上方「添加文件」".into() } else { msg.into() });
-    }
-}
-
-// ───────────────────────── 打印与导出 ─────────────────────────
-
-/// 按列表顺序构建打印/导出组：独立文件单独一组，同拼版组的文件按列表顺序合并为一组
-fn build_groups(a: &App, only_selected: bool) -> (Vec<Group>, usize) {
-    let chosen: Vec<&Job> = a.jobs.iter().filter(|j| !only_selected || j.selected).collect();
-    let skipped = chosen.iter().filter(|j| j.doc_ref().is_none()).count();
-    let ready: Vec<&Job> = chosen.into_iter().filter(|j| j.doc_ref().is_some()).collect();
-
-    let mut groups = Vec::new();
-    let mut emitted_groups: HashSet<u32> = HashSet::new();
-    let gnums = display_group_numbers(&a.jobs);
-
-    for j in &ready {
-        if let Some(gid) = j.group {
-            if !emitted_groups.insert(gid) {
-                continue;
-            }
-            let members: Vec<&&Job> = ready.iter().filter(|m| m.group == Some(gid)).collect();
-            let gnum = gnums.get(&gid).copied().unwrap_or(1);
-            groups.push(Group {
-                ids: members.iter().map(|m| m.id).collect(),
-                name: format!("CCBatchPrint 拼版 {gnum}（{} 个文件）", members.len()),
-                items: members.iter().filter_map(|m| plan_item(m)).collect(),
-                settings: j.settings,
-            });
-        } else {
-            groups.push(Group {
-                ids: vec![j.id],
-                name: file_name(&j.path),
-                items: vec![plan_item(j).unwrap()],
-                settings: j.settings,
-            });
-        }
-    }
-    (groups, skipped)
-}
-
-fn start_print(ui: &AppWindow, only_selected: bool) {
-    let i = ui.get_printer_index();
-    let Some(printer) = with_app(|a| a.printers.get(i.max(0) as usize).cloned()) else {
-        ui.set_status_text("请先选择打印机".into());
-        return;
-    };
-    let (count, skipped) = with_app(|a| {
-        let (groups, skipped) = build_groups(a, only_selected);
-        let count: usize = groups.iter().map(|g| g.ids.len()).sum();
-        for g in &groups {
-            for id in &g.ids {
-                if let Some(j) = a.jobs.iter_mut().find(|j| j.id == *id) {
-                    j.status = JobStatus::Pending;
-                }
-            }
-        }
-        if count > 0 {
-            a.worker.send(Request::Print { groups, printer: printer.clone() });
-        }
-        (count, skipped)
-    });
-    if count == 0 {
-        ui.set_status_text("没有可打印的文件".into());
-        return;
-    }
-    ui.set_printing(true);
-    ui.set_progress(0.0);
-    let mut msg = format!("正在发送 {count} 个文件到 {printer}…");
-    if skipped > 0 {
-        msg.push_str(&format!("（{skipped} 个未就绪或无法处理，已跳过）"));
-    }
-    ui.set_status_text(msg.into());
-    update_rows(ui);
-}
-
-fn start_export(ui: &AppWindow) {
-    let Some(path) = rfd::FileDialog::new().set_title("导出为 PDF").add_filter("PDF", &["pdf"]).set_file_name("合并打印.pdf").save_file() else {
-        return;
-    };
-    let (count, skipped) = with_app(|a| {
-        let (groups, skipped) = build_groups(a, false);
-        let count: usize = groups.iter().map(|g| g.ids.len()).sum();
-        if count > 0 {
-            a.worker.send(Request::Export { groups, path: path.clone() });
-        }
-        (count, skipped)
-    });
-    if count == 0 {
-        ui.set_status_text("没有可导出的文件".into());
-        return;
-    }
-    ui.set_exporting(true);
-    let mut msg = format!("正在合并导出 {count} 个文件…");
-    if skipped > 0 {
-        msg.push_str(&format!("（{skipped} 个未就绪或无法处理，已跳过）"));
-    }
-    ui.set_status_text(msg.into());
-}
-
 // ───────────────────────── 后台回调 ─────────────────────────
 
+fn schedule(ui: &AppWindow, preview: bool) {
+    if with_app(|a| {
+        a.needs_preview |= preview;
+        std::mem::replace(&mut a.scheduled, true)
+    }) {
+        return;
+    }
+    let w = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(35), move || {
+        if let Some(ui) = w.upgrade() {
+            let (preview, waiting) = with_app(|a| {
+                a.scheduled = false;
+                if a.config.sort == SortKey::Pages {
+                    apply_sort(a);
+                    a.needs_preview = true;
+                }
+                (
+                    std::mem::take(&mut a.needs_preview),
+                    a.waiting.filter(|(selected, _)| {
+                        output_jobs(&a.jobs, *selected).iter().all(|j| j.pages.is_some() || j.error.is_some())
+                    }),
+                )
+            });
+            update_rows(&ui);
+            if preview {
+                request_preview(&ui);
+            }
+            if let Some((selected, action)) = waiting {
+                submit(&ui, selected, action);
+            }
+        }
+    });
+}
 fn on_office_done(ui: &AppWindow, done: office::Done) {
     let need_preview = with_app(|a| {
         let mut done_group = None;
@@ -1176,10 +935,7 @@ fn on_office_done(ui: &AppWindow, done: office::Done) {
         let cur = a.current.and_then(|i| a.jobs.get(i));
         cur.is_some_and(|c| c.id == done.id || (done_group.is_some() && c.group == done_group))
     });
-    update_rows(ui);
-    if need_preview {
-        request_preview(ui);
-    }
+    schedule(ui, need_preview);
 }
 
 fn on_worker_event(ui: &AppWindow, ev: Event) {
@@ -1194,35 +950,30 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
                         Err(e) => j.error = Some(e),
                     }
                 }
-                if a.config.sort == SortKey::Pages {
-                    apply_sort(a);
-                }
                 let cur = a.current.and_then(|i| a.jobs.get(i));
                 cur.is_some_and(|c| c.id == id || (hit_group.is_some() && c.group == hit_group))
             });
-            update_rows(ui);
-            if need_preview {
-                request_preview(ui);
-            }
+            schedule(ui, need_preview);
         }
         Event::Preview { generation, image, sheet, sheets, info, warning } => {
             if generation != with_app(|a| a.preview_gen) {
                 return;
             }
-            with_app(|a| a.sheet = sheet);
             let buf = SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(image.as_raw(), image.width(), image.height());
-            ui.set_preview(slint::Image::from_rgba8(buf));
-            ui.set_has_preview(true);
-            ui.set_preview_page(sheet as i32 + 1);
-            ui.set_preview_pages(sheets as i32);
-            ui.set_preview_page_text((sheet + 1).to_string().into());
-            ui.set_preview_info(info.into());
-            ui.set_preview_warning(warning.into());
+            let frame = Frame { image: slint::Image::from_rgba8(buf), sheet, sheets, info: info.into(), warning: warning.into() };
+            with_app(|a| {
+                a.sheet = sheet;
+                if let Some(key) = a.image_previews.pending.take() {
+                    a.image_previews.insert(key, frame.clone(), image.as_raw().len());
+                }
+            });
+            frame.show(ui);
         }
         Event::PreviewFailed { generation, message } => {
             if generation != with_app(|a| a.preview_gen) {
                 return;
             }
+            with_app(|a| a.image_previews.pending = None);
             ui.set_has_preview(false);
             ui.set_preview_info("".into());
             ui.set_preview_warning("".into());
@@ -1239,9 +990,14 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
             update_rows(ui);
         }
         Event::PrintFinished { ok, failed, cancelled } => {
+            with_app(|a| a.cancel = None);
             ui.set_printing(false);
             ui.set_progress(1.0);
             let mut msg = format!("完成：{ok} 个文件已发送到打印队列");
+            let skipped = with_app(|a| a.skipped);
+            if skipped > 0 {
+                msg.push_str(&format!("，跳过 {skipped} 个"));
+            }
             if failed > 0 {
                 msg.push_str(&format!("，{failed} 个失败（见列表）"));
             }
@@ -1255,11 +1011,121 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
             ui.set_exporting(false);
             match result {
                 Ok((path, pages)) => {
-                    ui.set_status_text(format!("已导出 {pages} 页：{}", path.display()).into());
+                    ui.set_status_text(
+                        format!("已导出 {pages} 页，跳过 {} 个文件：{}", with_app(|a| a.skipped), path.display()).into(),
+                    );
                     let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
                 }
                 Err(e) => ui.set_status_text(format!("导出失败：{e}").into()),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    fn key(id: u64) -> ImageKey {
+        ImageKey { id, settings: PrintSettings::default(), printer: 0, long_edge: 1400 }
+    }
+
+    fn frame() -> Frame {
+        Frame { image: slint::Image::default(), sheet: 0, sheets: 1, info: "A4".into(), warning: SharedString::new() }
+    }
+
+    #[test]
+    fn image_preview_matches_only_the_same_job_and_render_settings() {
+        let mut cache = ImagePreviews::default();
+        cache.insert(key(1), frame(), 1024);
+        let mut mono = key(1);
+        mono.settings.color = ColorMode::Mono;
+        assert!(cache.get(mono).is_none());
+        assert!(cache.get(ImageKey { printer: 1, ..key(1) }).is_none());
+        assert!(cache.get(ImageKey { long_edge: 2400, ..key(1) }).is_none());
+        assert!(cache.get(key(2)).is_none());
+        assert!(cache.get(key(1)).is_some());
+    }
+
+    #[test]
+    fn preview_budget_evicts_least_recently_used_image() {
+        let mut cache = ImagePreviews::default();
+        let size = 18 * 1024 * 1024;
+        cache.insert(key(1), frame(), size);
+        cache.insert(key(2), frame(), size);
+        assert!(cache.get(key(1)).is_some());
+        cache.insert(key(3), frame(), size);
+        assert!(cache.get(key(2)).is_none());
+        assert!(cache.get(key(1)).is_some());
+        assert!(cache.get(key(3)).is_some());
+    }
+}
+
+#[cfg(test)]
+mod group_tests {
+    use super::*;
+
+    pub(super) fn job(id: u64, group: Option<u32>, selected: bool) -> Job {
+        Job {
+            id,
+            path: format!("{id}.pdf").into(),
+            kind: FileKind::Pdf,
+            pdf: None,
+            pages: Some(5),
+            error: None,
+            group,
+            selected,
+            before_group: None,
+            settings: PrintSettings { nup: Nup::Four, copies: 3, color: ColorMode::Mono, ..Default::default() },
+            page_range: "2-4".into(),
+            status: JobStatus::Pending,
+            modified: std::time::UNIX_EPOCH,
+            size: 0,
+        }
+    }
+
+    #[test]
+    fn unmerge_resets_selected_and_last_member_only_to_one_up() {
+        let mut jobs = [job(1, Some(1), true), job(2, Some(1), false), job(3, None, true)];
+        let expected = PrintSettings { nup: Nup::One, ..jobs[0].settings };
+        assert!(detach_selected(&mut jobs));
+        for j in &jobs[..2] {
+            assert_eq!(j.group, None);
+            assert_eq!(j.settings, expected);
+            assert_eq!(j.page_range, "2-4");
+        }
+        assert_eq!(jobs[2].settings.nup, Nup::Four);
+        assert!(!detach_selected(&mut jobs));
+    }
+
+    #[test]
+    fn partial_unmerge_keeps_remaining_group_until_it_becomes_a_singleton() {
+        let mut jobs = [job(1, Some(1), true), job(2, Some(1), false), job(3, Some(1), false)];
+        assert!(detach_selected(&mut jobs));
+        assert_eq!(jobs[0].settings.nup, Nup::One);
+        for j in &jobs[1..] {
+            assert_eq!(j.group, Some(1));
+            assert_eq!(j.settings.nup, Nup::Four);
+        }
+        cleanup_groups(&mut jobs[..2]);
+        assert_eq!(jobs[1].group, None);
+        assert_eq!(jobs[1].settings.nup, Nup::One);
+    }
+
+    #[test]
+    fn detach_middle_restores_original_settings_and_keeps_queue_order() {
+        let mut jobs = [job(1, Some(1), false), job(2, Some(1), true), job(3, Some(1), false)];
+        jobs[1].before_group = Some(PrintSettings::default());
+        detach_selected(&mut jobs);
+        assert_eq!(jobs.each_ref().map(|j| j.id), [1, 3, 2]);
+        assert_eq!(jobs[2].settings, PrintSettings::default());
+        assert_eq!(jobs[2].page_range, "2-4");
+    }
+    #[test]
+    fn changing_copies_keeps_other_fields() {
+        let mut settings = job(1, None, true).settings;
+        let original = settings;
+        apply_field(&mut settings, &PrintSettings::default(), 6);
+        assert_eq!(settings, PrintSettings { copies: 1, ..original });
     }
 }

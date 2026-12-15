@@ -1,17 +1,55 @@
-# CCBatchPrint 批量打印
+<div align="center">
 
-> 官网：[https://cgodx.github.io/CCBatchPrint/](https://cgodx.github.io/CCBatchPrint/) · 下载：[GitHub Releases](https://github.com/CGodX/CCBatchPrint/releases)
+<img src="./docs/assets/logo.svg" width="76" height="76" alt="" />
 
-Windows 原生批量打印工具：**右键文件 / 文件夹 → 拖拽排序 & 逐文件配置（页码范围、横竖版、彩色黑白、灵活分组 2/4 合 1 拼版）→ 所见即所得预览（页码直跳 / 滚轮翻页 / 高清缩放）→ 一键打印或矢量导出合并 PDF**。
+# CCBatchPrint
 
-Rust + Slint（Fluent 风格原生渲染，无 WebView），PDF 渲染与导出使用 PDFium。
+**Windows 批量打印与 PDF 拼版工具**
 
-<p align="center">
-  <img src="./docs/assets/main.png" alt="CCBatchPrint 主工作台" width="49%" />
-  <img src="./docs/assets/impose.png" alt="CCBatchPrint 发票分组拼版" width="49%" />
-</p>
+把 PDF、Office 文档、图片和文本排进一个队列，逐份选页、分组拼版，再打印或导出 PDF。
 
-## 功能
+[![最新稳定版](https://img.shields.io/github/v/release/CGodX/CCBatchPrint?style=for-the-badge&logo=github&label=Release&color=2563eb)](https://github.com/CGodX/CCBatchPrint/releases/latest)
+[![累计下载次数](https://img.shields.io/github/downloads/CGodX/CCBatchPrint/total?style=for-the-badge&color=blue)](https://github.com/CGodX/CCBatchPrint/releases)
+[![Windows 构建与测试](https://img.shields.io/github/actions/workflow/status/CGodX/CCBatchPrint/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=Windows%20CI)](https://github.com/CGodX/CCBatchPrint/actions/workflows/ci.yml)
+[![MIT 开源许可](https://img.shields.io/badge/license-MIT-0f766e?style=for-the-badge)](./LICENSE)
+
+[**下载 Windows x64**](https://github.com/CGodX/CCBatchPrint/releases/latest)　·　[官网与下载统计](https://cgodx.github.io/CCBatchPrint/)　·　[在线体验拼版](https://cgodx.github.io/CCBatchPrint/#playground)　·　[问题反馈](https://github.com/CGodX/CCBatchPrint/issues)
+
+</div>
+
+[![CCBatchPrint 工作台，5 页季度报告选择奇数页后预览 3 页](./docs/assets/main.png)](./docs/assets/main.png)
+
+## 三步打印一批材料
+
+1. **添加文件**　从资源管理器或聊天窗口拖入材料，或按 `Ctrl+V` 粘贴。也可以右键文件夹，一次加入其中的文档。
+2. **设置页面**　例如，选中 5 页报告，点击「奇数页」保留第 1、3、5 页。按住 `Ctrl` 选中两张费用凭证，点击「合并拼版」，把它们排在一张纸上。
+3. **核对并输出**　拖动队列调整顺序，检查预览中的纸张方向和边距。可以打印全部、打印选中项，或将材料按顺序合并为一个 PDF。
+
+[![两张横向费用凭证在一张 A4 纸上纵向排列，报告独立输出](./docs/assets/impose.png)](./docs/assets/impose.png)
+
+## v0.3.0 更新
+
+| 操作 | 新体验 |
+| --- | --- |
+| 整理队列 | `Ctrl+D` 复制任务，`Ctrl+Z` 撤销队列操作，`Esc` 取消选择。正常退出后可恢复队列。 |
+| 选择页面 | 点击「奇数页」或「偶数页」直接填入，点击输入框内的 × 恢复全部页。越界的范围会阻止输出。 |
+| 检查拼版 | 取消拼版恢复每张 1 页。只选中组内部分文件时，提交前会提示实际输出范围。 |
+| 预览与输出 | 缓存最近预览的图片，减少来回切换时的等待。支持失败项重试和仅导出选中任务。 |
+| 更新软件 | 启动时自动检查，确认后下载并校验。使用 v0.2.1 或更早版本请先从 [Releases](https://github.com/CGodX/CCBatchPrint/releases/latest) 手动升级。 |
+
+## 选择下载包
+
+适用于 Windows 10 / 11 x64。下载统计来自 GitHub Releases 的附件下载次数，包含重复下载。
+
+| 版本 | 适用场景 | 使用方式 |
+| --- | --- | --- |
+| [安装版 · EXE](https://cgodx.github.io/CCBatchPrint/#download) | 固定办公电脑 | 运行 `-setup.exe`，按需勾选资源管理器右键菜单。 |
+| [绿色版 · ZIP](https://cgodx.github.io/CCBatchPrint/#download) | 免安装使用 | 完整解压后运行 `ccbatchprint.exe`，保留同目录下的 DLL 文件。 |
+
+> 文档在本机处理。Word、Excel、PowerPoint 等文件需要本机安装 Microsoft Office、WPS 或 LibreOffice。没有打印机也可以预览和导出 PDF。
+
+<details>
+<summary><strong>查看支持格式、打印设置和系统集成</strong></summary>
 
 | 功能 | 说明 |
 |---|---|
@@ -21,23 +59,31 @@ Rust + Slint（Fluent 风格原生渲染，无 WebView），PDF 渲染与导出�
 | 列表排序 | 支持**鼠标直接拖拽排序**（带插入指示线）、按名称 / 修改时间 / 类型 / 大小 / 页数升降序排列，以及 `Alt+↑` / `Alt+↓` 微调；排序顺序同时决定打印和合并 PDF 顺序 |
 | 支持格式 | **PDF**；**Office**（Word / Excel / PPT，调用本机已安装的 Office / WPS / LibreOffice 后台转 PDF 并缓存；未检测到可用 Office 软件时仅提示，不推荐具体软件）；**图片**（JPG / PNG / BMP / GIF / TIFF / WebP，自动按 EXIF 旋转）；**文本**（TXT / CSV / LOG / MD，自动识别 UTF-8 / UTF-16 / GBK） |
 | 逐文件设置 | 方向（自动 / 纵向 / 横向）、颜色（彩色 / 黑白）、纸张（A4 / A3 / A5 / Letter / 打印机默认）、缩放（适应 / 铺满 / 实际大小）、单双面、份数、**每张版数（1 / 2 / 4 / 6 / 9 合 1）**；可多选批量修改，可存为默认 |
-| 页码范围 | PDF / Office / 文本支持单独设置页码范围（如 `2-4, 7, 10-`、`奇数`、`偶数`，留空为全部），列表直接显示已选页数与配置摘要 |
-| 灵活分组拼版（发票场景） | 既支持单文件内部 2/4/6/9 合 1，也支持 **Ctrl/Shift 选中任意多个文件点击「合并拼版」**，只把选中的文件拼到同一组纸上（可同时存在多个独立拼版组与独立文件），彩色分组条直观区分，随时可「取消拼版」 |
-| 导出合并 PDF | 内置「导出 PDF」，按列表顺序与页码范围、拼版设置合并输出；PDF 页面保留矢量，选黑白时栅格化为灰度 |
+| 页码范围 | PDF / Office / 文本支持单独设置页码范围（如 `2-4, 7, 10-`、`奇数`、`偶数`，留空为全部），点击「奇数页」「偶数页」直接填入，点输入框内的 × 恢复全部页。超出范围会停止输出 |
+| 灵活分组拼版（发票场景） | 既支持单文件内部 2/4/6/9 合 1，也支持 **Ctrl/Shift 选中任意多个文件点击「合并拼版」**，只把选中的文件拼到同一组纸上（可同时存在多个独立拼版组与独立文件），彩色分组条直观区分，取消拼版后恢复每张 1 页和各文件原来的其他设置 |
+| 导出合并 PDF | 可选全部或选中任务。默认按预览布局每项导出一份，可勾选保留单版彩色 PDF 原页面大小。黑白模式栅格化为灰度 |
 | 预览 | 使用所选打印机的真实纸张尺寸和不可打印边距；黑白设置下预览即灰度；超出可打印区域的部分标红 |
 | 打印 | 驱动 DEVMODE + 程序灰度化双保险；双面 + 多份 + 奇数张自动插空白页 |
 
-## 安装与使用
+</details>
 
-### 安装版（推荐）
-运行 `CCBatchPrint-<版本>-win-x64-setup.exe`，安装到 `C:\Program Files\CCBatchPrint`。
-安装完成后首次启动会自动为当前用户注册右键菜单（同一台电脑其他用户首次启动也会自动注册）；卸载时自动清理。
+## 使用说明
 
-### 绿色版
-解压 `CCBatchPrint-<版本>-win-x64.zip`，运行 `ccbatchprint.exe`，点右上角「安装右键菜单」（再点一次可移除）。程序目录移动后需重新安装右键菜单。
+### 拖入或粘贴文件
+从资源管理器或聊天窗口把文件拖到主窗口，或复制后按 `Ctrl+V` 粘贴。支持多选、文件夹和每行一个的绝对路径，文件夹沿用「包含子文件夹」设置。聊天工具提供的虚拟附件会临时保存到本机，单个上限 512 MiB。若聊天工具只提供消息链接，请先下载附件。请以普通用户权限运行，避免 Windows 阻止跨权限拖拽。
+
+### 队列与输出
+多选时只同步改动的设置。页码范围只作用于选中的多页文档。选中拼版成员打印、导出或复制会包含整组。输出前若涉及未选中的成员，会显示确认提示。文件仍在转换时可以取消等待。遇到失败项，只有确认跳过相关文件和整组拼版后才继续。点击「重试失败项」会重新检查并选中失败项，请核对后再提交。
+
+一次打印达到 10 个文件、累计 10 份或预计用纸 10 张时会请求确认。预计用纸按当前拼版、份数和单双面计算，实际用纸受打印机驱动影响。「已发送」表示已提交到系统打印队列。
+
+正常退出时在 `%LOCALAPPDATA%\CCBatchPrint\data\workspace` 中保存上一份队列。普通文件只保存路径和任务信息，队列内的虚拟附件会保留本地副本。下次启动可以选择恢复。要移除已保存的队列及附件，请恢复后清空队列并退出。
+
+### 检查更新
+启动时后台检查 GitHub Releases 稳定版。确认当前为最新版后 24 小时内跳过自动检查，仍可手动检查。右上角提示可用更新，下载可取消、重试。程序会核对 SHA-256 并在退出前保存队列。安装版等待安装向导结束并核对版本。绿色版在替换失败或新窗口启动异常时尝试回滚。升级重启后恢复队列，不会自动打印。
 
 ### 快捷键与命令行
-- 快捷键：`Delete` 移除选中，`Alt+↑` / `Alt+↓` 调整顺序，`←` / `→` / `PageUp` / `PageDown` 翻张，`Ctrl+A` 全选，双击文件用默认程序打开。
+- 快捷键：`Ctrl+A` 全选，`Esc` 取消选择，`Delete` 移除选中，`Ctrl+D` 复制任务，`Ctrl+Z` 撤销最近的队列操作（最多 10 次），`Alt+↑` / `Alt+↓` 调整顺序，`←` / `→` / `PageUp` / `PageDown` 翻张，双击文件用默认程序打开。
 - 命令行：
   ```
   ccbatchprint.exe [文件或文件夹...]   # 打开并加入列表（已运行则合并到现有窗口）
@@ -72,6 +118,9 @@ installer/            NSIS 安装脚本（ccbatchprint.nsi）
 tools/icongen/        SVG → ICO/PNG 图标生成工具
 src/main.rs           入口与命令行
 src/app.rs            界面状态与交互逻辑
+src/app/              队列、分组、预览、输出与工作区恢复
+src/transfer.rs       Windows 剪贴板和拖放，配合 transfer.cpp
+src/update.rs         检查版本、下载校验与升级
 src/worker.rs         后台线程：独占 PDFium，负责页数、排版、预览、打印、导出 PDF
 src/plan.rs           统一排版引擎（1 版 / N 合 1 / 跨文件拼版，预览、打印、导出共用）
 src/export.rs         合并导出 PDF（PDF 页面矢量复制/XObject 拼版）
@@ -92,4 +141,4 @@ src/devcli.rs         开发自测命令（--dev-*）
 - [x] `IExplorerCommand` 外壳扩展：进 Win11 一级右键菜单、无 15 文件限制
 - [x] 页码范围、列表排序、N 合 1 拼版（含跨文件拼版）、导出合并 PDF、Office 转换、Windows 安装包、GitHub Actions
 - [ ] 跨平台：macOS / Linux（CUPS 打印后端、Unix socket 单实例、`.dmg` / `.deb` / `.rpm` / AppImage、Finder 快速操作与 Linux 文件管理器菜单）
-- [ ] PDF 矢量直打（Windows）、拖拽排序、水印/页眉页脚、打印预设方案
+- [ ] PDF 矢量直打（Windows）、水印/页眉页脚、打印预设方案

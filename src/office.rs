@@ -100,7 +100,7 @@ fn cache_path(src: &Path) -> PathBuf {
         .as_ref()
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
+        .map(|d| d.as_nanos())
         .unwrap_or(0);
     let key = format!("{}|{}|{}", src.display(), meta.map(|m| m.len()).unwrap_or(0), mtime);
     let mut h: u64 = 0xcbf29ce484222325;
@@ -110,6 +110,10 @@ fn cache_path(src: &Path) -> PathBuf {
     }
     let stem: String = src.file_stem().map(|s| s.to_string_lossy().chars().take(40).collect()).unwrap_or_default();
     cache_dir().join(format!("{stem}-{h:016x}.pdf"))
+}
+
+pub fn invalidate(src:&Path,cached:&Path){
+    if cached==cache_path(src) {let _=std::fs::remove_file(cached);}
 }
 
 pub struct Done {
@@ -136,7 +140,7 @@ impl Converter {
 
 fn run(rx: Receiver<(u64, PathBuf)>, on_done: impl Fn(Done)) {
     let _ = std::fs::create_dir_all(cache_dir());
-    let mut engine_cache: HashMap<App, Vec<Engine>> = HashMap::new();
+
     while let Ok(first) = rx.recv() {
         // 稍等片刻收集同一批（右键多选时文件陆续到达）
         std::thread::sleep(Duration::from_millis(300));
@@ -158,7 +162,7 @@ fn run(rx: Receiver<(u64, PathBuf)>, on_done: impl Fn(Done)) {
             }
         }
         for (app, items) in pending {
-            let engines = engine_cache.entry(app).or_insert_with(|| engines_for(app)).clone();
+            let engines = engines_for(app);
             if engines.is_empty() {
                 for (id, _, _) in items {
                     on_done(Done { id, result: Err(NO_ENGINE.into()) });
