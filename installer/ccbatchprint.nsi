@@ -22,8 +22,8 @@ SetCompressor /SOLID lzma
 
 Name "${APPNAME}"
 OutFile "${OUT}"
-InstallDir "$PROGRAMFILES64\${APP}"
-InstallDirRegKey HKLM "Software\${APP}" "InstallDir"
+; 不在 .onInit 之前读取默认的 32 位注册表视图。留空时仅 /D= 会预设 $INSTDIR。
+InstallDir ""
 RequestExecutionLevel admin
 BrandingText "${APPNAME} ${VERSION}"
 
@@ -75,6 +75,16 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
+  ${If} $INSTDIR == ""
+    ReadRegStr $INSTDIR HKLM "Software\${APP}" "InstallDir"
+  ${EndIf}
+  ${If} $INSTDIR == ""
+    ReadRegStr $INSTDIR HKLM "${UNINST}" "InstallLocation"
+  ${EndIf}
+  ${If} $INSTDIR == ""
+    StrCpy $INSTDIR "$PROGRAMFILES64\${APP}"
+  ${EndIf}
+  ClearErrors
 FunctionEnd
 
 ; 通过 explorer 启动，使程序以普通权限运行（右键菜单注册到当前登录用户）
