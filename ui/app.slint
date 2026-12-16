@@ -1,5 +1,76 @@
 import { Button, CheckBox, ComboBox, SpinBox, ScrollView, ProgressIndicator, LineEdit, Palette } from "std-widgets.slint";
 
+export global I18n {
+    in-out property <string> app-title: "CCBatchPrint";
+    in-out property <string> btn-add-files: "Add Files";
+    in-out property <string> btn-add-folder: "Add Folder";
+    in-out property <string> chk-include-subfolders: "Include subfolders";
+    in-out property <string> btn-restore-queue: "Restore Queue";
+    in-out property <string> btn-install-menu: "Install Context Menu";
+    in-out property <string> btn-remove-menu: "Remove Context Menu";
+    in-out property <string> list-title: "Print Queue";
+    in-out property <string> tooltip-remove-item-prefix: "Remove: ";
+    in-out property <string> tooltip-sort-asc: "Ascending";
+    in-out property <string> tooltip-sort-desc: "Descending";
+    in-out property <string> tooltip-undo: "Undo Ctrl+Z";
+    in-out property <string> tooltip-duplicate: "Duplicate Ctrl+D";
+    in-out property <string> tooltip-select-all: "Select all";
+    in-out property <string> tooltip-clear-all: "Clear queue";
+    in-out property <string> selected-count-prefix: "";
+    in-out property <string> selected-count-suffix: " selected";
+    in-out property <string> btn-merge: "Group N-up";
+    in-out property <string> btn-unmerge: "Ungroup";
+    in-out property <string> empty-queue-title: "Queue is empty";
+    in-out property <string> empty-queue-formats: "";
+    in-out property <string> queue-shortcuts-hint: "";
+    in-out property <string> heading-preview: "Print Preview";
+    in-out property <string> drop-title: "Drop files or folders here";
+    in-out property <string> drop-subtitle: "";
+    in-out property <string> btn-choose-files: "Choose Files";
+    in-out property <string> btn-prev-page: "Prev";
+    in-out property <string> btn-next-page: "Next";
+    in-out property <string> zoom-fit: "Fit";
+    in-out property <string> group-settings: "Print Settings";
+    in-out property <string> group-printer: "Printer";
+    in-out property <string> label-impose-group: "N-up Group";
+    in-out property <string> label-apply-to: "Apply To";
+    in-out property <string> field-nup: "Per Sheet";
+    in-out property <string> field-orientation: "Orient.";
+    in-out property <string> field-color: "Color";
+    in-out property <string> field-paper: "Paper";
+    in-out property <string> field-fit: "Scale";
+    in-out property <string> field-duplex: "Duplex";
+    in-out property <string> field-copies: "Copies";
+    in-out property <string> label-page-range: "Page Range";
+    in-out property <string> pr-odd-pages: "Odd";
+    in-out property <string> pr-even-pages: "Even";
+    in-out property <string> pr-mixed-range: "Multiple ranges";
+    in-out property <string> pr-all-pages: "All pages";
+    in-out property <string> tooltip-clear-range: "Clear page range";
+    in-out property <string> page-range-hint: "";
+    in-out property <string> btn-save-defaults: "Save as Default";
+    in-out property <string> status-ready: "Ready";
+    in-out property <string> btn-retry-failed: "Retry Failed";
+    in-out property <string> btn-cancel-wait: "Cancel Wait";
+    in-out property <string> btn-cancel-print: "Cancel Print";
+    in-out property <string> btn-export-pdf: "Export PDF";
+    in-out property <string> btn-exporting: "Exporting…";
+    in-out property <string> btn-print-selected: "Print Selected";
+    in-out property <string> btn-print-all: "Print All";
+    in-out property <string> export-all: "All";
+    in-out property <string> export-selected: "Selected";
+    in-out property <string> export-preserve-pdf: "";
+    in-out property <string> export-preserve-hint-on: "";
+    in-out property <string> export-preserve-hint-off: "";
+    in-out property <string> btn-cancel: "Cancel";
+    in-out property <string> btn-choose-save-path: "Choose Save Location";
+    in-out property <string> heading-update: "Software Update";
+    in-out property <string> update-current-version-prefix: "Current version ";
+    in-out property <string> tooltip-close-update: "Close";
+    in-out property <string> btn-cancel-download: "Cancel Download";
+    in-out property <string> btn-recheck-update: "Check Again";
+}
+
 export struct FileRow {
     id: int,
     name: string,
@@ -48,7 +119,8 @@ component Field inherits HorizontalLayout {
     spacing: 8px;
     Label {
         text: root.label;
-        width: 52px;
+        width: 74px;
+        overflow: elide;
     }
     @children
 }
@@ -325,7 +397,7 @@ component FileItem inherits Rectangle {
         x: parent.width - self.width - 10px;
         y: (parent.height - self.height) / 2;
         icon: @image-url("icons/close.svg");
-        description: "从队列移除 " + root.item.name;
+        description: I18n.tooltip-remove-item-prefix + root.item.name;
         danger: true;
         enabled: root.can-remove;
         opacity: !self.enabled ? 0.3 : self.hovered || touch.has-hover ? 1 : 0.62;
@@ -334,13 +406,18 @@ component FileItem inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "CCBatchPrint 批量打印";
+    title: I18n.app-title;
     icon: @image-url("icon.png");
-    preferred-width: 1320px;
+    preferred-width: 1340px;
     preferred-height: 860px;
-    min-width: 1020px;
+    min-width: 1060px;
     min-height: 700px;
     default-font-family: "Microsoft YaHei UI";
+
+    // —— 语言 ——
+    in property <[string]> language-options;
+    in-out property <int> language-index;
+    callback language-changed(int);
 
     // —— 文件列表 ——
     in property <[FileRow]> files;
@@ -385,7 +462,7 @@ export component AppWindow inherits Window {
     in property <bool> has-preview;
     in property <string> preview-info;
     in property <string> preview-warning;
-    in property <string> preview-message: "拖入文件或文件夹，或按 Ctrl+V 粘贴";
+    in property <string> preview-message: "";
     in property <int> preview-page;
     in property <int> preview-pages;
     in-out property <string> preview-page-text: "1";
@@ -415,7 +492,7 @@ export component AppWindow inherits Window {
     callback add-folder();
     callback paste-files();
     callback check-update();
-    in property <string> update-label: "检查更新";
+    in property <string> update-label: "Check Updates";
     in property <string> app-version;
     in-out property <bool> update-open;
     in property <string> update-message;
@@ -546,34 +623,41 @@ export component AppWindow inherits Window {
                     }
                     ToolBtn {
                         icon: @image-url("icons/file-add.svg");
-                        text: "添加文件";
+                        text: I18n.btn-add-files;
                         accent-tint: true;
                         enabled: !root.busy;
                         clicked => { root.add-files(); }
                     }
                     ToolBtn {
                         icon: @image-url("icons/folder-add.svg");
-                        text: "添加文件夹";
+                        text: I18n.btn-add-folder;
                         enabled: !root.busy;
                         clicked => { root.add-folder(); }
                     }
                     VerticalLayout {
                         alignment: center;
                         CheckBox {
-                            text: "包含子文件夹";
+                            text: I18n.chk-include-subfolders;
                             checked <=> root.recursive;
                             toggled => { root.recursive-toggled(self.checked); }
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     if root.can-restore: Button {
-                        text: "恢复上次队列";
+                        text: I18n.btn-restore-queue;
                         enabled: !root.busy && !root.scanning && !root.transferring;
                         clicked => { root.restore(); }
                     }
+                    ComboBox {
+                        width: 118px;
+                        model: root.language-options;
+                        current-index <=> root.language-index;
+                        enabled: !root.busy;
+                        selected => { root.language-changed(self.current-index); }
+                    }
                     ToolBtn {
                         icon: @image-url("icons/menu.svg");
-                        text: root.menu-installed ? "移除右键菜单" : "安装右键菜单";
+                        text: root.menu-installed ? I18n.btn-remove-menu : I18n.btn-install-menu;
                         clicked => { root.toggle-menu(); }
                     }
                     ToolBtn {
@@ -604,7 +688,7 @@ export component AppWindow inherits Window {
                         height: 44px;
                         padding-top: 8px;
                         spacing: 8px;
-                        Heading { text: "文件队列"; }
+                        Heading { text: I18n.list-title; }
                         Label {
                             text: root.list-summary;
                             color: Theme.muted;
@@ -620,7 +704,7 @@ export component AppWindow inherits Window {
                         height: 32px;
 
                         ComboBox {
-                            width: 96px;
+                            width: 104px;
                             model: root.sort-options;
                             current-index <=> root.sort-index;
                             enabled: !root.busy;
@@ -629,7 +713,7 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             IconBtn {
-                                description: root.sort-desc ? "切换为升序" : "切换为降序";
+                                description: root.sort-desc ? I18n.tooltip-sort-asc : I18n.tooltip-sort-desc;
                                 icon: root.sort-desc ? @image-url("icons/sort-desc.svg") : @image-url("icons/sort-asc.svg");
                                 enabled: root.sort-index > 0 && !root.busy;
                                 clicked => { root.toggle-sort-order(); }
@@ -638,20 +722,20 @@ export component AppWindow inherits Window {
                         Rectangle { horizontal-stretch: 1; }
                         IconBtn {
                             icon: @image-url("icons/undo.svg");
-                            description: "撤销队列操作 Ctrl+Z";
+                            description: I18n.tooltip-undo;
                             enabled: root.can-undo && !root.busy;
                             clicked => { root.undo(); }
                         }
                         IconBtn {
                             icon: @image-url("icons/duplicate.svg");
-                            description: "复制选中任务 Ctrl+D";
+                            description: I18n.tooltip-duplicate;
                             enabled: root.has-selection && !root.busy;
                             clicked => { root.duplicate(); }
                         }
                         VerticalLayout {
                             alignment: center;
                             IconBtn {
-                                description: "全选文件";
+                                description: I18n.tooltip-select-all;
                                 icon: @image-url("icons/select-all.svg");
                                 enabled: root.files.length > 0 && !root.busy;
                                 clicked => { root.select-all(); }
@@ -660,7 +744,7 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             IconBtn {
-                                description: "清空队列";
+                                description: I18n.tooltip-clear-all;
                                 icon: @image-url("icons/trash.svg");
                                 danger: true;
                                 enabled: root.files.length > 0 && !root.busy;
@@ -684,7 +768,7 @@ export component AppWindow inherits Window {
                             spacing: 6px;
                             alignment: stretch;
                             Text {
-                                text: "已选 " + root.selected-count + " 项";
+                                text: I18n.selected-count-prefix + root.selected-count + I18n.selected-count-suffix;
                                 font-size: 12px;
                                 color: Theme.action;
                                 vertical-alignment: center;
@@ -695,7 +779,7 @@ export component AppWindow inherits Window {
                                 ToolBtn {
                                     height: 26px;
                                     icon: @image-url("icons/merge.svg");
-                                    text: "合并拼版";
+                                    text: I18n.btn-merge;
                                     accent-tint: true;
                                     enabled: !root.busy;
                                     clicked => { root.merge-selected(); }
@@ -706,7 +790,7 @@ export component AppWindow inherits Window {
                                 ToolBtn {
                                     height: 26px;
                                     icon: @image-url("icons/unmerge.svg");
-                                    text: "取消拼版";
+                                    text: I18n.btn-unmerge;
                                     enabled: !root.busy;
                                     clicked => { root.unmerge-selected(); }
                                 }
@@ -789,15 +873,16 @@ export component AppWindow inherits Window {
                                 alignment: center;
                                 Image { source: @image-url("icons/queue.svg"); width: 26px; height: 26px; colorize: Theme.muted; }
                             }
-                            Label { text: "队列为空"; horizontal-alignment: center; color: Theme.muted; }
+                            Label { text: I18n.empty-queue-title; horizontal-alignment: center; color: Theme.muted; }
                         }
                     }
                     Rule {}
                     Label {
-                        text: root.files.length == 0 ? "支持 PDF、Office 文档、图片和文本" : "Ctrl+A 全选   Esc 取消选择   Delete 移除";
+                        text: root.files.length == 0 ? I18n.empty-queue-formats : I18n.queue-shortcuts-hint;
                         font-size: 12px;
                         color: Theme.muted;
                         height: 24px;
+                        overflow: elide;
                     }
                 }
                 Rectangle { width: 1px; background: Theme.line; }
@@ -811,7 +896,7 @@ export component AppWindow inherits Window {
                         padding-left: 16px;
                         padding-right: 16px;
                         spacing: 10px;
-                        Heading { text: "打印预览"; }
+                        Heading { text: I18n.heading-preview; }
                         Label {
                             horizontal-stretch: 1;
                             text: root.preview-info;
@@ -860,9 +945,9 @@ export component AppWindow inherits Window {
                                 alignment: center;
                                 Image { source: @image-url("icons/sheets.svg"); width: 132px; height: 116px; }
                             }
-                            Heading { text: "拖入文件或文件夹"; font-size: 20px; horizontal-alignment: center; }
+                            Heading { text: I18n.drop-title; font-size: 20px; horizontal-alignment: center; }
                             Label {
-                                text: "从聊天窗口或资源管理器拖入，或按 Ctrl+V 粘贴";
+                                text: I18n.drop-subtitle;
                                 horizontal-alignment: center;
                                 color: Theme.muted;
                                 wrap: word-wrap;
@@ -871,10 +956,10 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 alignment: center;
                                 ToolBtn {
-                                    width: 122px;
+                                    min-width: 122px;
                                     height: 36px;
                                     icon: @image-url("icons/file-add.svg");
-                                    text: "选择文件";
+                                    text: I18n.btn-choose-files;
                                     primary: true;
                                     enabled: !root.busy;
                                     clicked => { root.add-files(); }
@@ -931,7 +1016,7 @@ export component AppWindow inherits Window {
                         ToolBtn {
                             compact: true;
                             icon: @image-url("icons/prev.svg");
-                            text: "上一张";
+                            text: I18n.btn-prev-page;
                             enabled: root.has-preview && root.preview-page > 1;
                             clicked => { root.prev-page(); }
                         }
@@ -973,7 +1058,7 @@ export component AppWindow inherits Window {
                             compact: true;
                             icon: @image-url("icons/next.svg");
                             icon-right: true;
-                            text: "下一张";
+                            text: I18n.btn-next-page;
                             enabled: root.has-preview && root.preview-page < root.preview-pages;
                             clicked => { root.next-page(); }
                         }
@@ -1030,7 +1115,7 @@ export component AppWindow inherits Window {
                                             padding-left: 4px;
                                             padding-right: 4px;
                                             Text {
-                                                text: abs(root.zoom - 1.0) < 0.01 ? "适应" : (round(root.zoom * 100) + "%");
+                                                text: abs(root.zoom - 1.0) < 0.01 ? I18n.zoom-fit : (round(root.zoom * 100) + "%");
                                                 font-size: 12px;
                                                 color: Palette.foreground;
                                                 horizontal-alignment: center;
@@ -1074,11 +1159,11 @@ export component AppWindow inherits Window {
 
                 // ───── 右：打印参数 ─────
                 VerticalLayout {
-                    width: clamp(root.width * 0.245, 286px, 356px);
+                    width: clamp(root.width * 0.25, 304px, 368px);
                     padding-left: 16px;
                     padding-right: 16px;
                     padding-bottom: 12px;
-                    Heading { text: "打印设置"; height: 52px; }
+                    Heading { text: I18n.group-settings; height: 52px; }
                     Rule {}
                     ScrollView {
                         vertical-stretch: 1;
@@ -1088,7 +1173,7 @@ export component AppWindow inherits Window {
                             padding-right: 6px;
                             spacing: root.height < 770px ? 5px : 10px;
                             alignment: start;
-                            Label { text: "打印机"; font-weight: 600; }
+                            Label { text: I18n.group-printer; font-weight: 600; }
                             ComboBox {
                                 model: root.printers;
                                 current-index <=> root.printer-index;
@@ -1098,7 +1183,7 @@ export component AppWindow inherits Window {
                             Rule {}
                             HorizontalLayout {
                                 spacing: 10px;
-                                Label { text: root.editing-group ? "拼版组" : "应用到"; font-weight: 600; }
+                                Label { text: root.editing-group ? I18n.label-impose-group : I18n.label-apply-to; font-weight: 600; }
                                 Label {
                                     text: root.settings-target;
                                     font-size: 12px;
@@ -1109,7 +1194,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Field {
-                                label: "每张页数";
+                                label: I18n.field-nup;
                                 ComboBox {
                                     enabled: root.has-selection && !root.busy;
                                     model: root.nup-options;
@@ -1118,7 +1203,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Field {
-                                label: "方向";
+                                label: I18n.field-orientation;
                                 ComboBox {
                                     enabled: root.has-selection && !root.busy;
                                     model: root.orientation-options;
@@ -1127,7 +1212,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Field {
-                                label: "颜色";
+                                label: I18n.field-color;
                                 ComboBox {
                                     enabled: root.has-selection && !root.busy;
                                     model: root.color-options;
@@ -1136,7 +1221,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Field {
-                                label: "纸张";
+                                label: I18n.field-paper;
                                 ComboBox {
                                     enabled: root.has-selection && !root.busy;
                                     model: root.paper-options;
@@ -1145,7 +1230,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Field {
-                                label: "缩放";
+                                label: I18n.field-fit;
                                 ComboBox {
                                     enabled: root.has-selection && !root.busy && root.nup-index == 0;
                                     model: root.fit-options;
@@ -1154,7 +1239,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Field {
-                                label: "单双面";
+                                label: I18n.field-duplex;
                                 ComboBox {
                                     enabled: root.has-selection && !root.busy;
                                     model: root.duplex-options;
@@ -1163,7 +1248,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Field {
-                                label: "份数";
+                                label: I18n.field-copies;
                                 SpinBox {
                                     enabled: root.has-selection && !root.busy;
                                     minimum: 1;
@@ -1176,12 +1261,18 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 spacing: 6px;
                                 height: 28px;
-                                Label { text: "页码范围"; font-weight: 600; horizontal-stretch: 1; }
-                                for choice in ["奇数页", "偶数页"]: Button {
-                                    text: choice;
+                                Label { text: I18n.label-page-range; font-weight: 600; horizontal-stretch: 1; }
+                                Button {
+                                    text: I18n.pr-odd-pages;
                                     enabled: root.has-paged-selection && !root.busy;
-                                    primary: root.page-range == choice;
-                                    clicked => { root.set-range(choice); }
+                                    primary: root.page-range == I18n.pr-odd-pages;
+                                    clicked => { root.set-range(I18n.pr-odd-pages); }
+                                }
+                                Button {
+                                    text: I18n.pr-even-pages;
+                                    enabled: root.has-paged-selection && !root.busy;
+                                    primary: root.page-range == I18n.pr-even-pages;
+                                    clicked => { root.set-range(I18n.pr-even-pages); }
                                 }
                             }
                             Rectangle {
@@ -1200,11 +1291,11 @@ export component AppWindow inherits Window {
                                         if root.page-range == "": Label {
                                             width: parent.width;
                                             horizontal-alignment: left;
-                                            text: root.mixed-range ? "多个页码范围" : "全部页";
+                                            text: root.mixed-range ? I18n.pr-mixed-range : I18n.pr-all-pages;
                                             color: Theme.muted;
                                         }
                                         range-input := TextInput {
-                                            accessible-label: "页码范围";
+                                            accessible-label: I18n.label-page-range;
                                             width: parent.width;
                                             height: parent.height;
                                             font-size: 13px;
@@ -1221,7 +1312,7 @@ export component AppWindow inherits Window {
                                         alignment: center;
                                         IconBtn {
                                             icon: @image-url("icons/close.svg");
-                                            description: "清空页码范围，恢复全部页";
+                                            description: I18n.tooltip-clear-range;
                                             enabled: root.has-paged-selection && !root.busy;
                                             clicked => { root.set-range(""); key-handler.focus(); }
                                         }
@@ -1229,13 +1320,13 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Text {
-                                text: root.page-range-error != "" ? root.page-range-error : "留空打印全部页，例如 2-4, 7, 10-";
+                                text: root.page-range-error != "" ? root.page-range-error : I18n.page-range-hint;
                                 font-size: 12px;
                                 color: root.page-range-error != "" ? Theme.alert : Theme.muted;
                                 wrap: word-wrap;
                             }
                             Button {
-                                text: "保存为新文件默认设置";
+                                text: I18n.btn-save-defaults;
                                 enabled: root.has-selection && !root.busy;
                                 clicked => { root.save-defaults(); }
                             }
@@ -1259,41 +1350,41 @@ export component AppWindow inherits Window {
                         alignment: center;
                         spacing: 4px;
                         Label {
-                            text: root.status-text != "" ? root.status-text : "就绪";
+                            text: root.status-text != "" ? root.status-text : I18n.status-ready;
                             color: Theme.muted;
                             overflow: elide;
                         }
                         if root.printing: ProgressIndicator { progress: root.progress; height: 5px; }
                     }
                     if root.can-retry && !root.busy: Button {
-                        text: "重试失败项";
+                        text: I18n.btn-retry-failed;
                         clicked => { root.retry-failed(); }
                     }
                     if root.printing || root.waiting: Button {
-                        text: root.waiting ? "取消等待" : "取消打印";
+                        text: root.waiting ? I18n.btn-cancel-wait : I18n.btn-cancel-print;
                         clicked => { root.cancel-print(); }
                     }
                     ToolBtn {
-                        width: 124px;
+                        min-width: 124px;
                         height: 36px;
                         icon: @image-url("icons/export-pdf.svg");
-                        text: root.exporting ? "导出中…" : "导出 PDF";
+                        text: root.exporting ? I18n.btn-exporting : I18n.btn-export-pdf;
                         enabled: root.files.length > 0 && !root.busy && !root.scanning && !root.transferring;
                         clicked => { root.export-selection = false; root.export-open = true; }
                     }
                     ToolBtn {
-                        width: 148px;
+                        min-width: 148px;
                         height: 36px;
                         icon: @image-url("icons/print.svg");
-                        text: root.has-selection ? "打印选中 (" + root.output-count + ")" : "打印选中";
+                        text: root.has-selection ? I18n.btn-print-selected + " (" + root.output-count + ")" : I18n.btn-print-selected;
                         enabled: root.has-selection && !root.scanning && !root.transferring && !root.busy && root.printers.length > 0;
                         clicked => { root.print-selected(); }
                     }
                     ToolBtn {
-                        width: 148px;
+                        min-width: 148px;
                         height: 36px;
                         icon: @image-url("icons/print.svg");
-                        text: "全部打印";
+                        text: I18n.btn-print-all;
                         primary: true;
                         enabled: root.files.length > 0 && !root.scanning && !root.transferring && !root.busy && root.printers.length > 0;
                         clicked => { root.print-all(); }
@@ -1306,10 +1397,10 @@ export component AppWindow inherits Window {
             clicked => { root.export-open = false; }
         }
         if root.export-open: Rectangle {
-            width: 352px;
-            height: 230px;
-            x: root.width - 454px;
-            y: root.height - 286px;
+            width: 376px;
+            height: 242px;
+            x: root.width - 478px;
+            y: root.height - 298px;
             background: Palette.background;
             border-radius: 8px;
             border-width: 1px;
@@ -1320,19 +1411,19 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 padding: 16px;
                 spacing: 10px;
-                Heading { text: "导出 PDF"; }
+                Heading { text: I18n.btn-export-pdf; }
                 HorizontalLayout {
                     spacing: 8px;
-                    Button { text: "全部 (" + root.files.length + ")"; primary: !root.export-selection; clicked => { root.export-selection = false; } }
-                    Button { text: "选中 (" + root.output-count + ")"; enabled: root.has-selection; primary: root.export-selection; clicked => { root.export-selection = true; } }
+                    Button { text: I18n.export-all + " (" + root.files.length + ")"; primary: !root.export-selection; clicked => { root.export-selection = false; } }
+                    Button { text: I18n.export-selected + " (" + root.output-count + ")"; enabled: root.has-selection; primary: root.export-selection; clicked => { root.export-selection = true; } }
                 }
-                CheckBox { text: "原样合并单版彩色 PDF"; checked <=> root.preserve-pdf; }
-                Label { text: root.preserve-pdf ? "单版彩色 PDF 保留原页面大小，其他按布局导出。" : "按预览排版，每个任务导出一份。选中范围包含整组。"; wrap: word-wrap; color: Theme.muted; font-size: 12px; }
+                CheckBox { text: I18n.export-preserve-pdf; checked <=> root.preserve-pdf; }
+                Label { text: root.preserve-pdf ? I18n.export-preserve-hint-on : I18n.export-preserve-hint-off; wrap: word-wrap; color: Theme.muted; font-size: 12px; }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
-                    Button { text: "取消"; clicked => { root.export-open = false; } }
-                    Button { text: "选择保存位置"; primary: true; clicked => { root.export-open = false; root.export-pdf(root.export-selection,root.preserve-pdf); } }
+                    Button { text: I18n.btn-cancel; clicked => { root.export-open = false; } }
+                    Button { text: I18n.btn-choose-save-path; primary: true; clicked => { root.export-open = false; root.export-pdf(root.export-selection,root.preserve-pdf); } }
                 }
             }
         }
@@ -1343,10 +1434,10 @@ export component AppWindow inherits Window {
             clicked => { root.update-open = false; }
         }
         if root.update-open: Rectangle {
-            width: 316px;
+            width: 332px;
             x: root.width - self.width - 12px;
             y: 50px;
-            height: root.downloading ? 205px : 176px;
+            height: root.downloading ? 210px : 182px;
             background: Palette.background;
             border-radius: 8px;
             border-width: 1px;
@@ -1361,16 +1452,16 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     height: 28px;
                     spacing: 8px;
-                    Heading { text: "软件更新"; }
+                    Heading { text: I18n.heading-update; }
                     Label {
-                        text: "当前版本 " + root.app-version;
+                        text: I18n.update-current-version-prefix + root.app-version;
                         color: Theme.muted;
                         font-size: 12px;
                         horizontal-stretch: 1;
                     }
                     IconBtn {
                         icon: @image-url("icons/close.svg");
-                        description: "关闭更新面板";
+                        description: I18n.tooltip-close-update;
                         clicked => { root.update-open = false; }
                     }
                 }
@@ -1384,10 +1475,10 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     alignment: end;
                     spacing: 8px;
-                    if root.downloading: Button { text: "取消下载"; clicked => { root.cancel-download(); } }
+                    if root.downloading: Button { text: I18n.btn-cancel-download; clicked => { root.cancel-download(); } }
                     if !root.downloading: ToolBtn {
                         icon: @image-url("icons/update.svg");
-                        text: root.update-available ? root.update-label : "重新检查";
+                        text: root.update-available ? root.update-label : I18n.btn-recheck-update;
                         enabled: !root.updating && (!root.update-available || !root.busy);
                         primary: true;
                         clicked => { root.check-update(); }

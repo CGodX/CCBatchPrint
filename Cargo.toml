@@ -3,7 +3,7 @@ members = [".", "shellext", "tools/icongen"]
 
 [package]
 name = "ccbatchprint"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 description = "Windows 批量打印工具：右键文件/文件夹 → 逐文件配置 → 预览 → 打印"
 
@@ -26,6 +26,7 @@ walkdir = "2"
 winreg = "0.56.0"
 windows = { version = "0.101.0", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Printing",
     "Win32_Storage_Xps",

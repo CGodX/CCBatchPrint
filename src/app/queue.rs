@@ -4,7 +4,7 @@ use super::*;
 
 pub(crate) fn import_transfer(ui: &AppWindow, paths: Vec<PathBuf>, failed: usize) {
     if paths.is_empty() {
-        ui.set_status_text("未获取到可打印文件，请先下载附件或复制文件路径".into());
+        ui.set_status_text(t("status_no_printable_input").into());
     } else {
         enqueue(ui, paths, failed);
     }
@@ -46,7 +46,7 @@ fn scan_next(ui: &AppWindow) {
         return;
     };
     ui.set_scanning(true);
-    ui.set_status_text("正在扫描文件…".into());
+    ui.set_status_text(t("status_scanning").into());
     std::thread::spawn(move || {
         let found = scan_files(&paths, recursive);
         let _ = w.upgrade_in_event_loop(move |ui| {
@@ -104,12 +104,13 @@ pub(super) fn finish_scan(ui: &AppWindow, found: Found, failed: usize) {
     });
 
     if added > 0 {
-        ui.set_status_text(format!("已添加 {added} 个文件").into());
+        ui.set_status_text(tf("status_files_added", &[("count", &added.to_string())]).into());
     } else {
-        ui.set_status_text("没有找到新的可打印文件".into());
+        ui.set_status_text(t("status_no_new_files").into());
     }
     if failed > 0 {
-        ui.set_status_text(format!("{}，另有 {failed} 个附件无法读取", ui.get_status_text()).into());
+        let cur = ui.get_status_text().to_string();
+        ui.set_status_text(tf("status_failed_attachments", &[("msg", &cur), ("failed", &failed.to_string())]).into());
     }
     load_panel(ui);
     refresh(ui);

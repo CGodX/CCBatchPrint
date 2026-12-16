@@ -80,7 +80,7 @@ impl Transfers {
             } else if attempts < 40 {
                 return;
             } else {
-                ui.set_status_text("无法启用拖拽，请按 Ctrl+V 粘贴或点击「添加文件」".into());
+                ui.set_status_text(crate::i18n::t("status_drag_disabled").into());
             }
             target.timer.stop();
         });
@@ -142,7 +142,7 @@ unsafe extern "C" fn receive(data: *const u16, len: usize, obj: *mut c_void, ind
             PENDING.set(PENDING.get() + 1);
             if let Some(ui) = w.upgrade() {
                 ui.set_transferring(true);
-                ui.set_status_text("正在读取聊天附件…".into());
+                ui.set_status_text(crate::i18n::t("status_reading_attachments").into());
             }
             std::thread::spawn(move || {
                 for (token, file, path) in batch.streams {

@@ -206,7 +206,7 @@ impl State {
                     Request::Inspect { id, path, kind } => {
                         // 图片固定 1 页，只读文件头校验，不完整解码
                         let result = if kind == FileKind::Image {
-                            image::image_dimensions(&path).map(|_| 1).map_err(|e| format!("图片无法读取：{e}"))
+                            image::image_dimensions(&path).map(|_| 1).map_err(|e| crate::i18n::tf("err_image_read", &[("err", &e.to_string())]))
                         } else {
                             self.cache.get(&path, kind).map(|d| d.page_count()).map_err(|e| e.to_string())
                         };
@@ -264,7 +264,7 @@ impl State {
             let name = it.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let doc = self.cache.get(&it.path, it.kind).map_err(|e| anyhow!("{name}：{e}"))?;
             let total = doc.page_count();
-            let selected = pagerange::parse(&it.range, total).map_err(|e| anyhow!("{name} 页码范围：{e}"))?;
+            let selected = pagerange::parse(&it.range, total).map_err(|e| anyhow!("{}", crate::i18n::tf("pr_file_error", &[("name", &name), ("err", &e)])))?;
             for p in selected {
                 pages.push(SrcPage { item: idx, page: p, size_in: doc.page_size_in(p)? });
             }
@@ -276,7 +276,7 @@ impl State {
     fn plan(&mut self, items: &[PlanItem], s: &PrintSettings, printer: Option<&str>) -> Result<(Vec<Sheet>, bool)> {
         let pages = self.sources(items)?;
         if pages.is_empty() {
-            bail!("没有可打印的页面");
+            bail!("{}", crate::i18n::t("err_no_printable_pages"));
         }
         let mut real = true;
         let printer = printer.map(str::to_string);
@@ -321,16 +321,16 @@ impl State {
 
         let g = &sh.geom;
         let (wmm, hmm) = g.paper_size_mm();
-        let orient_label = if sh.orient == PageOrient::Landscape { "横向" } else { "纵向" };
+        let orient_label = if sh.orient == PageOrient::Landscape { crate::i18n::t("orient_landscape") } else { crate::i18n::t("orient_portrait") };
         let mut info = format!("{} {} · {}", layout::paper_name(wmm, hmm), orient_label, s.color.label());
         if s.nup != Nup::One {
             info.push_str(&format!(" · {}", s.nup.label()));
         }
         if !real {
-            info.push_str(" · 未连接打印机，按模拟边距预览");
+            info.push_str(crate::i18n::t("preview_simulated_margin"));
         }
         let warning =
-            if sh.overflow { "内容超出可打印区域，标红部分不会被打印".to_string() } else { String::new() };
+            if sh.overflow { crate::i18n::t("preview_overflow_warning").to_string() } else { String::new() };
         Ok((canvas, idx, total, info, warning))
     }
 
@@ -445,7 +445,7 @@ impl State {
 
     /// 所有组按顺序合并导出为一个 PDF
     fn export(&mut self, groups: &[Group], path: &Path, printer: Option<&str>, preserve: bool) -> Result<usize> {
-        let pdfium = self.cache.pdfium.ok_or_else(|| anyhow!("缺少 pdfium，无法导出 PDF"))?;
+        let pdfium = self.cache.pdfium.ok_or_else(|| anyhow!("{}", crate::i18n::t("err_pdfium_export")))?;
         let mut out = PdfWriter::new(pdfium)?;
         for group in groups {
             let s = &group.settings;
@@ -469,7 +469,7 @@ impl State {
                 let cache = &self.cache;
                 out.write_sheet(sheet, mono, |cell| {
                     let it = &group.items[cell.src.item];
-                    cache.peek(&it.path).ok_or_else(|| anyhow!("文档未打开"))
+                    cache.peek(&it.path).ok_or_else(|| anyhow!("{}", crate::i18n::t("err_doc_not_open")))
                 })?;
                 self.cache.trim(0);
             }
@@ -486,7 +486,7 @@ pub mod dev {
     use super::*;
 
     fn item(path: PathBuf, range: &str) -> Result<PlanItem> {
-        let kind = FileKind::from_path(&path).ok_or_else(|| anyhow!("不支持的文件类型"))?;
+        let kind = FileKind::from_path(&path).ok_or_else(|| anyhow!("{}", crate::i18n::t("err_unsupported_file")))?;
         if kind == FileKind::Office {
             bail!("自测命令不支持 Office，请先转换");
         }

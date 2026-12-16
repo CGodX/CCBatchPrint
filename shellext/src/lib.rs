@@ -12,6 +12,7 @@ use std::ffi::c_void;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::*;
+use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::UI::Shell::*;
@@ -20,8 +21,71 @@ use windows_core::*;
 /// 与 AppxManifest.xml 中的 Clsid 保持一致
 pub const CLSID_BATCH_PRINT: GUID = GUID::from_u128(0x6d3f2a8e_4b1c_4e7a_9c5d_2f8b1a7e3c41);
 
-const TITLE: &str = "用 CCBatchPrint 批量打印";
 const EXE_NAME: &str = "ccbatchprint.exe";
+
+/// 读取用户在 config.toml 中保存的语言偏好，若未设置则读取 Windows 系统语言，未知语言回退英文
+fn localized_title() -> &'static str {
+    let code = read_config_language().unwrap_or_else(system_locale_name);
+    let s = code.trim().replace('_', "-").to_ascii_lowercase();
+    if s == "zh-tw"
+        || s == "zh-hk"
+        || s == "zh-mo"
+        || s.starts_with("zh-hant")
+        || s.starts_with("zh-tw-")
+        || s.starts_with("zh-hk-")
+        || s.starts_with("zh-mo-")
+    {
+        return "使用 CCBatchPrint 批次列印";
+    }
+    if s == "zh" || s.starts_with("zh-") {
+        return "用 CCBatchPrint 批量打印";
+    }
+    if s == "ja" || s.starts_with("ja-") {
+        return "CCBatchPrint で一括印刷";
+    }
+    if s == "ko" || s.starts_with("ko-") {
+        return "CCBatchPrint로 일괄 인쇄";
+    }
+    if s == "es" || s.starts_with("es-") {
+        return "Imprimir por lotes con CCBatchPrint";
+    }
+    if s == "de" || s.starts_with("de-") {
+        return "Mit CCBatchPrint stapeldrucken";
+    }
+    if s == "fr" || s.starts_with("fr-") {
+        return "Imprimer par lots avec CCBatchPrint";
+    }
+    "Batch Print with CCBatchPrint"
+}
+
+fn read_config_language() -> Option<String> {
+    let appdata = std::env::var_os("APPDATA")?;
+    let path = PathBuf::from(appdata).join("CCBatchPrint\\config\\config.toml");
+    let text = std::fs::read_to_string(path).ok()?;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("language") {
+            let rest = rest.trim_start();
+            if let Some(val) = rest.strip_prefix('=') {
+                let v = val.trim().trim_matches('"').trim_matches('\'');
+                if !v.is_empty() && !v.eq_ignore_ascii_case("auto") {
+                    return Some(v.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn system_locale_name() -> String {
+    let mut buf = [0u16; 85];
+    let len = unsafe { GetUserDefaultLocaleName(&mut buf) };
+    if len > 1 {
+        String::from_utf16_lossy(&buf[..(len as usize - 1)])
+    } else {
+        "en".to_string()
+    }
+}
 const SUPPORTED: &[&str] = &[
     "pdf", "jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp", "txt", "log", "csv", "md", "doc", "docx", "docm", "rtf", "odt",
     "wps", "xls", "xlsx", "xlsm", "xlsb", "ods", "et", "ppt", "pptx", "pptm", "pps", "ppsx", "odp", "dps",
@@ -108,7 +172,7 @@ struct BatchPrintCommand;
 
 impl IExplorerCommand_Impl for BatchPrintCommand_Impl {
     fn GetTitle(&self, _items: Ref<IShellItemArray>) -> Result<PWSTR> {
-        unsafe { SHStrDupW(&HSTRING::from(TITLE)) }
+        unsafe { SHStrDupW(&HSTRING::from(localized_title())) }
     }
 
     fn GetIcon(&self, _items: Ref<IShellItemArray>) -> Result<PWSTR> {

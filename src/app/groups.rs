@@ -108,7 +108,7 @@ pub(super) fn merge_selected(ui: &AppWindow) {
     });
     if let Some((count, nup_label)) = result {
         ui.set_sort_index(0);
-        ui.set_status_text(format!("已将 {count} 个文件合并为拼版组（已智能设为 {nup_label}，右侧可随时调整）").into());
+        ui.set_status_text(tf("status_merged", &[("count", &count.to_string()), ("nup", nup_label)]).into());
         load_panel(ui);
         refresh(ui);
     }
@@ -141,7 +141,7 @@ pub(super) fn unmerge_selected(ui: &AppWindow) {
         changed
     });
     if changed {
-        ui.set_status_text("已取消拼版，移出组的文件已恢复为每张 1 页".into());
+        ui.set_status_text(t("status_unmerged_reset").into());
         load_panel(ui);
         refresh(ui);
     }

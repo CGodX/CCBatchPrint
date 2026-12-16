@@ -1,5 +1,6 @@
 //! 数据模型：打印设置与文件任务。
 
+use crate::i18n::{t, tf};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -29,18 +30,18 @@ macro_rules! indexed_enum {
 }
 
 indexed_enum!(Orientation {
-    Auto => "自动",
-    Portrait => "纵向",
-    Landscape => "横向",
+    Auto => t("orient_auto"),
+    Portrait => t("orient_portrait"),
+    Landscape => t("orient_landscape"),
 });
 
 indexed_enum!(ColorMode {
-    Color => "彩色",
-    Mono => "黑白",
+    Color => t("color_color"),
+    Mono => t("color_mono"),
 });
 
 indexed_enum!(Paper {
-    PrinterDefault => "打印机默认",
+    PrinterDefault => t("paper_default"),
     A4 => "A4",
     A3 => "A3",
     A5 => "A5",
@@ -48,23 +49,23 @@ indexed_enum!(Paper {
 });
 
 indexed_enum!(Duplex {
-    Simplex => "单面",
-    LongEdge => "双面（长边翻转）",
-    ShortEdge => "双面（短边翻转）",
+    Simplex => t("duplex_simplex"),
+    LongEdge => t("duplex_long_edge"),
+    ShortEdge => t("duplex_short_edge"),
 });
 
 indexed_enum!(Fit {
-    Fit => "适应纸张",
-    Fill => "铺满裁剪",
-    Actual => "实际大小",
+    Fit => t("fit_fit"),
+    Fill => t("fit_fill"),
+    Actual => t("fit_actual"),
 });
 
 indexed_enum!(Nup {
-    One => "1 版（不拼）",
-    Two => "2 合 1",
-    Four => "4 合 1",
-    Six => "6 合 1",
-    Nine => "9 合 1",
+    One => t("nup_1"),
+    Two => t("nup_2"),
+    Four => t("nup_4"),
+    Six => t("nup_6"),
+    Nine => t("nup_9"),
 });
 
 impl Nup {
@@ -81,12 +82,12 @@ impl Nup {
 }
 
 indexed_enum!(SortKey {
-    Manual => "手动",
-    Name => "名称",
-    Modified => "修改时间",
-    Kind => "类型",
-    Size => "大小",
-    Pages => "页数",
+    Manual => t("sort_manual"),
+    Name => t("sort_name"),
+    Modified => t("sort_modified"),
+    Kind => t("sort_kind"),
+    Size => t("sort_size"),
+    Pages => t("sort_pages"),
 });
 
 /// 纸张方向（具体到某一页，已解析掉“自动”）。
@@ -149,7 +150,8 @@ impl PrintSettings {
             s.push_str(self.paper.label());
         }
         if self.duplex != Duplex::Simplex {
-            s.push_str("·双面");
+            s.push('·');
+            s.push_str(t("duplex_short"));
         }
         if self.fit != Fit::Fit && self.nup == Nup::One {
             s.push('·');
@@ -184,8 +186,8 @@ impl FileKind {
     pub fn label(self) -> &'static str {
         match self {
             Self::Pdf => "PDF",
-            Self::Image => "图片",
-            Self::Text => "文本",
+            Self::Image => t("kind_image"),
+            Self::Text => t("kind_text"),
             Self::Office => "Office",
         }
     }
@@ -219,10 +221,10 @@ pub enum JobStatus {
 impl JobStatus {
     pub fn label(&self) -> String {
         match self {
-            Self::Pending => "待打印".into(),
-            Self::Printing => "打印中…".into(),
-            Self::Done => "已发送".into(),
-            Self::Failed(e) => format!("失败：{e}"),
+            Self::Pending => t("status_pending").into(),
+            Self::Printing => t("status_printing").into(),
+            Self::Done => t("status_done").into(),
+            Self::Failed(e) => tf("status_failed", &[("err", e)]),
         }
     }
 }

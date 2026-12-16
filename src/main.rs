@@ -4,6 +4,7 @@ mod app;
 mod config;
 mod devcli;
 mod export;
+mod i18n;
 mod ipc;
 mod layout;
 mod model;
@@ -27,6 +28,9 @@ fn main() {
         let _ = std::fs::write(path, format!("{info}\n{}", std::backtrace::Backtrace::force_capture()));
     }));
     let args: Vec<String> = std::env::args().skip(1).collect();
+
+    let boot_cfg = config::Config::load();
+    i18n::init(boot_cfg.language.as_deref());
 
     if let Some(pos) = args.iter().position(|a| a == "--dev-snapshot") {
         // --dev-snapshot <out.png> <路径...>：启动界面、加载文件、截图后退出
@@ -87,7 +91,7 @@ fn main() {
     if let Err(e) = app::run(paths, listen, None) {
         rfd::MessageDialog::new()
             .set_title("CCBatchPrint")
-            .set_description(format!("启动失败：{e}"))
+            .set_description(i18n::tf("err_startup", &[("err", &e.to_string())]))
             .set_level(rfd::MessageLevel::Error)
             .show();
     }

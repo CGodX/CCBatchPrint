@@ -4,6 +4,17 @@
 
 # CCBatchPrint
 
+<p align="center">
+  <b>简体中文</b> ·
+  <a href="./docs/i18n/README.en.md">English</a> ·
+  <a href="./docs/i18n/README.zh-TW.md">繁體中文</a> ·
+  <a href="./docs/i18n/README.ja.md">日本語</a> ·
+  <a href="./docs/i18n/README.ko.md">한국어</a> ·
+  <a href="./docs/i18n/README.es.md">Español</a> ·
+  <a href="./docs/i18n/README.de.md">Deutsch</a> ·
+  <a href="./docs/i18n/README.fr.md">Français</a>
+</p>
+
 **Windows 批量打印与 PDF 拼版工具**
 
 把 PDF、Office 文档、图片和文本排进一个队列，逐份选页、分组拼版，再打印或导出 PDF。

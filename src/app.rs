@@ -1,6 +1,7 @@
 //! 界面状态与交互逻辑（UI 线程）。
 
 use crate::config::Config;
+use crate::i18n::{self, t, tf};
 use crate::model::*;
 use crate::worker::{Event, Group, PlanItem, Request, Worker};
 use crate::{ipc, office, pagerange, printer, scan, shell};
@@ -138,6 +139,7 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
     let ui = AppWindow::new()?;
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     let config = Config::load();
+    i18n::init(config.language.as_deref());
 
     // 打印机：上次使用 > 系统默认 > 第一个
     let printers = printer::list_printers();
@@ -153,21 +155,15 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
         let _ = weak.upgrade_in_event_loop(move |ui| on_office_done(&ui, done));
     });
 
-    ui.set_orientation_options(strs(Orientation::labels()));
-    ui.set_color_options(strs(ColorMode::labels()));
-    ui.set_paper_options(strs(Paper::labels()));
-    ui.set_duplex_options(strs(Duplex::labels()));
-    ui.set_fit_options(strs(Fit::labels()));
-    ui.set_nup_options(strs(Nup::labels()));
-    ui.set_sort_options(strs(SortKey::labels()));
     ui.set_sort_index(config.sort.index());
     ui.set_sort_desc(config.sort_desc);
+    apply_i18n(&ui, config.language.as_deref());
     ui.set_printers(ModelRc::new(VecModel::from(printers.iter().map(SharedString::from).collect::<Vec<_>>())));
     ui.set_printer_index(printer_index as i32);
     ui.set_recursive(config.recursive);
     ui.set_menu_installed(shell::is_installed());
     if printers.is_empty() {
-        ui.set_status_text("未检测到打印机，可以预览和导出 PDF，但无法打印".into());
+        ui.set_status_text(t("status_no_printer").into());
     }
 
     let rows = Rc::new(VecModel::<FileRow>::default());
@@ -228,13 +224,13 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
             a.config.menu_auto_done = true;
             a.config.save();
         });
-        ui.set_status_text("正在为当前用户注册右键菜单…".into());
+        ui.set_status_text(t("status_menu_registering").into());
         let weak = ui.as_weak();
         std::thread::spawn(move || {
             let msg = match shell::install() {
-                Ok(r) if r.modern_menu.is_ok() => "已注册右键菜单：在资源管理器中右键文件或文件夹即可批量打印".to_string(),
-                Ok(r) => format!("已注册经典右键菜单；Win11 一级菜单未注册：{}", r.modern_menu.unwrap_err()),
-                Err(e) => format!("右键菜单注册失败：{e}"),
+                Ok(r) if r.modern_menu.is_ok() => t("status_menu_auto_ok").to_string(),
+                Ok(r) => tf("status_menu_auto_classic_only", &[("err", &r.modern_menu.unwrap_err())]),
+                Err(e) => tf("status_menu_auto_fail", &[("err", &e.to_string())]),
             };
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 ui.set_status_text(msg.into());
@@ -292,7 +288,7 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
             if ui.get_downloading() {
                 ui.set_update_open(true);
             }
-            ui.set_status_text("任务仍在进行，请先取消或等待完成后再退出".into());
+            ui.set_status_text(t("status_busy_exit").into());
             slint::CloseRequestResponse::KeepWindowShown
         } else {
             slint::CloseRequestResponse::HideWindow
@@ -308,7 +304,7 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
         && !with_app(|a| a.upgrading)
         && let Err(e) = workspace::save()
     {
-        rfd::MessageDialog::new().set_title("无法保存队列").set_description(e.to_string()).show();
+        rfd::MessageDialog::new().set_title(t("dlg_save_queue_fail")).set_description(e.to_string()).show();
     }
     drop(transfers);
     ui.hide()?;
@@ -328,14 +324,104 @@ fn apply_field(dst: &mut PrintSettings, src: &PrintSettings, field: i32) {
     }
 }
 
+fn owned_strs(v: Vec<String>) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(v.into_iter().map(SharedString::from).collect::<Vec<_>>()))
+}
+
+fn apply_i18n(ui: &AppWindow, lang_pref: Option<&str>) {
+    let g = ui.global::<I18n>();
+    g.set_app_title(t("app_title").into());
+    g.set_btn_add_files(t("btn_add_files").into());
+    g.set_btn_add_folder(t("btn_add_folder").into());
+    g.set_chk_include_subfolders(t("chk_include_subfolders").into());
+    g.set_btn_restore_queue(t("btn_restore_queue").into());
+    g.set_btn_install_menu(t("btn_install_menu").into());
+    g.set_btn_remove_menu(t("btn_remove_menu").into());
+    g.set_list_title(t("list_title").into());
+    g.set_tooltip_remove_item_prefix(t("tooltip_remove_item_prefix").into());
+    g.set_tooltip_sort_asc(t("tooltip_sort_asc").into());
+    g.set_tooltip_sort_desc(t("tooltip_sort_desc").into());
+    g.set_tooltip_undo(t("tooltip_undo").into());
+    g.set_tooltip_duplicate(t("tooltip_duplicate").into());
+    g.set_tooltip_select_all(t("tooltip_select_all").into());
+    g.set_tooltip_clear_all(t("tooltip_clear_all").into());
+    g.set_selected_count_prefix(t("selected_count_prefix").into());
+    g.set_selected_count_suffix(t("selected_count_suffix").into());
+    g.set_btn_merge(t("btn_merge").into());
+    g.set_btn_unmerge(t("btn_unmerge").into());
+    g.set_empty_queue_title(t("empty_queue_title").into());
+    g.set_empty_queue_formats(t("empty_queue_formats").into());
+    g.set_queue_shortcuts_hint(t("queue_shortcuts_hint").into());
+    g.set_heading_preview(t("heading_preview").into());
+    g.set_drop_title(t("drop_title").into());
+    g.set_drop_subtitle(t("drop_subtitle").into());
+    g.set_btn_choose_files(t("btn_choose_files").into());
+    g.set_btn_prev_page(t("btn_prev_page").into());
+    g.set_btn_next_page(t("btn_next_page").into());
+    g.set_zoom_fit(t("zoom_fit").into());
+    g.set_group_settings(t("group_settings").into());
+    g.set_group_printer(t("group_printer").into());
+    g.set_label_impose_group(t("label_impose_group").into());
+    g.set_label_apply_to(t("label_apply_to").into());
+    g.set_field_nup(t("field_nup").into());
+    g.set_field_orientation(t("field_orientation").into());
+    g.set_field_color(t("field_color").into());
+    g.set_field_paper(t("field_paper").into());
+    g.set_field_fit(t("field_fit").into());
+    g.set_field_duplex(t("field_duplex").into());
+    g.set_field_copies(t("field_copies").into());
+    g.set_label_page_range(t("label_page_range").into());
+    g.set_pr_odd_pages(t("pr_odd_pages").into());
+    g.set_pr_even_pages(t("pr_even_pages").into());
+    g.set_pr_mixed_range(t("pr_mixed_range").into());
+    g.set_pr_all_pages(t("pr_all_pages").into());
+    g.set_tooltip_clear_range(t("tooltip_clear_range").into());
+    g.set_page_range_hint(t("page_range_hint").into());
+    g.set_btn_save_defaults(t("btn_save_defaults").into());
+    g.set_status_ready(t("status_ready").into());
+    g.set_btn_retry_failed(t("btn_retry_failed").into());
+    g.set_btn_cancel_wait(t("btn_cancel_wait").into());
+    g.set_btn_cancel_print(t("btn_cancel_print").into());
+    g.set_btn_export_pdf(t("btn_export_pdf").into());
+    g.set_btn_exporting(t("btn_exporting").into());
+    g.set_btn_print_selected(t("btn_print_selected").into());
+    g.set_btn_print_all(t("btn_print_all").into());
+    g.set_export_all(t("export_all").into());
+    g.set_export_selected(t("export_selected").into());
+    g.set_export_preserve_pdf(t("export_preserve_pdf").into());
+    g.set_export_preserve_hint_on(t("export_preserve_hint_on").into());
+    g.set_export_preserve_hint_off(t("export_preserve_hint_off").into());
+    g.set_btn_cancel(t("btn_cancel").into());
+    g.set_btn_choose_save_path(t("btn_choose_save_path").into());
+    g.set_heading_update(t("heading_update").into());
+    g.set_update_current_version_prefix(t("update_current_version_prefix").into());
+    g.set_tooltip_close_update(t("tooltip_close_update").into());
+    g.set_btn_cancel_download(t("btn_cancel_download").into());
+    g.set_btn_recheck_update(t("btn_recheck_update").into());
+
+    ui.set_language_options(owned_strs(i18n::dropdown_labels()));
+    ui.set_language_index(i18n::pref_to_index(lang_pref));
+
+    let sort_idx = ui.get_sort_index();
+    ui.set_orientation_options(strs(Orientation::labels()));
+    ui.set_color_options(strs(ColorMode::labels()));
+    ui.set_paper_options(strs(Paper::labels()));
+    ui.set_duplex_options(strs(Duplex::labels()));
+    ui.set_fit_options(strs(Fit::labels()));
+    ui.set_nup_options(strs(Nup::labels()));
+    ui.set_sort_options(strs(SortKey::labels()));
+    ui.set_sort_index(sort_idx);
+    crate::update::refresh_labels(ui);
+}
+
 fn wire_callbacks(ui: &AppWindow) {
     let w = ui.as_weak();
     ui.on_add_files(move || {
         let ui = w.unwrap();
         if let Some(files) = rfd::FileDialog::new()
-            .set_title("选择要打印的文件")
-            .add_filter("可打印文件", FileKind::EXTENSIONS)
-            .add_filter("所有文件", &["*"])
+            .set_title(t("dlg_select_files"))
+            .add_filter(t("dlg_filter_printable"), FileKind::EXTENSIONS)
+            .add_filter(t("dlg_filter_all"), &["*"])
             .pick_files()
         {
             add_paths(&ui, &files);
@@ -345,7 +431,7 @@ fn wire_callbacks(ui: &AppWindow) {
     let w = ui.as_weak();
     ui.on_add_folder(move || {
         let ui = w.unwrap();
-        if let Some(dirs) = rfd::FileDialog::new().set_title("选择文件夹").pick_folders() {
+        if let Some(dirs) = rfd::FileDialog::new().set_title(t("dlg_select_folder")).pick_folders() {
             add_paths(&ui, &dirs);
         }
     });
@@ -378,7 +464,7 @@ fn wire_callbacks(ui: &AppWindow) {
             a.sheet = 0;
         });
         with_app(|a| a.worker.send(Request::Retain(a.jobs.iter().filter_map(|j| j.doc_ref().map(|r| r.0)).collect())));
-        ui.set_status_text("已移除选中文件".into());
+        ui.set_status_text(t("status_removed_selected").into());
         load_panel(&ui);
         refresh(&ui);
     });
@@ -406,7 +492,7 @@ fn wire_callbacks(ui: &AppWindow) {
             a.sheet = 0;
         });
         with_app(|a| a.worker.send(Request::Retain(a.jobs.iter().filter_map(|j| j.doc_ref().map(|r| r.0)).collect())));
-        ui.set_status_text("已移除文件".into());
+        ui.set_status_text(t("status_removed_one").into());
         load_panel(&ui);
         refresh(&ui);
     });
@@ -424,7 +510,7 @@ fn wire_callbacks(ui: &AppWindow) {
             a.next_group = 1;
         });
         with_app(|a| a.worker.send(Request::Retain(a.jobs.iter().filter_map(|j| j.doc_ref().map(|r| r.0)).collect())));
-        ui.set_status_text("已清空队列".into());
+        ui.set_status_text(t("status_cleared_queue").into());
         load_panel(&ui);
         refresh(&ui);
     });
@@ -605,7 +691,7 @@ fn wire_callbacks(ui: &AppWindow) {
                 a.config.save();
             }
         });
-        ui.set_status_text("已保存为新文件的默认设置".into());
+        ui.set_status_text(t("status_defaults_saved").into());
     });
 
     let w = ui.as_weak();
@@ -694,24 +780,43 @@ fn wire_callbacks(ui: &AppWindow) {
         let ui = w.unwrap();
         if shell::is_installed() {
             match shell::uninstall() {
-                Ok(()) => ui.set_status_text("已移除右键菜单和「发送到」".into()),
-                Err(e) => ui.set_status_text(format!("移除失败：{e}").into()),
+                Ok(()) => ui.set_status_text(t("status_menu_removed").into()),
+                Err(e) => ui.set_status_text(tf("status_menu_remove_fail", &[("err", &e.to_string())]).into()),
             }
         } else {
             match shell::install() {
                 Ok(r) => ui.set_status_text(
                     match r.modern_menu {
-                        Ok(()) => {
-                            "已安装：Win11 一级右键菜单、经典菜单和「发送到」。若未立即出现，请重新打开资源管理器窗口".to_string()
-                        }
-                        Err(e) => format!("已安装经典右键菜单和「发送到」；Win11 一级菜单未安装：{e}"),
+                        Ok(()) => t("status_menu_installed_all").to_string(),
+                        Err(e) => tf("status_menu_installed_classic", &[("err", &e)]),
                     }
                     .into(),
                 ),
-                Err(e) => ui.set_status_text(format!("安装失败：{e}").into()),
+                Err(e) => ui.set_status_text(tf("status_menu_install_fail", &[("err", &e.to_string())]).into()),
             }
         }
         ui.set_menu_installed(shell::is_installed());
+    });
+
+    let w = ui.as_weak();
+    ui.on_language_changed(move |idx| {
+        let ui = w.unwrap();
+        let pref = i18n::index_to_pref(idx);
+        with_app(|a| {
+            a.config.language = pref.clone();
+            a.config.save();
+        });
+        i18n::init(pref.as_deref());
+        apply_i18n(&ui, pref.as_deref());
+        let no_printer = with_app(|a| a.printers.is_empty());
+        ui.set_status_text(if no_printer { t("status_no_printer").into() } else { SharedString::new() });
+        load_panel(&ui);
+        refresh(&ui);
+        if shell::is_installed() {
+            std::thread::spawn(|| {
+                let _ = shell::refresh_labels();
+            });
+        }
     });
 }
 
@@ -749,9 +854,9 @@ fn refresh(ui: &AppWindow) {
 
 fn job_pages_text(j: &Job) -> String {
     match (&j.error, j.pages) {
-        (Some(_), _) => "无法处理".into(),
-        (None, Some(n)) => format!("{n} 页"),
-        (None, None) if j.kind == FileKind::Office && j.pdf.is_none() => "转换中…".into(),
+        (Some(_), _) => t("job_unreadable").into(),
+        (None, Some(n)) => tf("job_pages", &[("n", &n.to_string())]),
+        (None, None) if j.kind == FileKind::Office && j.pdf.is_none() => t("job_converting").into(),
         (None, None) => "…".into(),
     }
 }
@@ -814,7 +919,7 @@ fn update_rows(ui: &AppWindow) {
                     selected: j.selected,
                     current: j.selected && a.current == Some(i),
                     group_id: gnum,
-                    group_label: if gnum > 0 { format!("拼版 {gnum}").into() } else { SharedString::new() },
+                    group_label: if gnum > 0 { tf("group_badge", &[("n", &gnum.to_string())]).into() } else { SharedString::new() },
                 }
             })
             .collect();
@@ -849,23 +954,30 @@ fn update_rows(ui: &AppWindow) {
             })
             .sum();
         let summary = if a.jobs.is_empty() {
-            "0 个文件".to_string()
+            t("list_zero_files").to_string()
         } else if ranged {
-            format!("{} 个文件 · {actual}/{total_pages} 页", a.jobs.len())
+            tf(
+                "list_summary_filtered",
+                &[
+                    ("files", &a.jobs.len().to_string()),
+                    ("actual", &actual.to_string()),
+                    ("total", &total_pages.to_string()),
+                ],
+            )
         } else {
-            format!("{} 个文件 · {} 页", a.jobs.len(), total_pages)
+            tf("list_summary", &[("files", &a.jobs.len().to_string()), ("pages", &total_pages.to_string())])
         };
         let target = if selected > 1 && !all_same_group {
-            format!("批量修改 {} 个文件", output_jobs(&a.jobs, true).len())
+            tf("target_batch_edit", &[("n", &output_jobs(&a.jobs, true).len().to_string())])
         } else if let Some(g) = cur_group {
             let gnum = gnums.get(&g).copied().unwrap_or(1);
             let cnt = a.jobs.iter().filter(|j| j.group == Some(g)).count();
-            format!("拼版 {gnum}（共 {cnt} 个文件共用此设置）")
+            tf("target_group", &[("n", &gnum.to_string()), ("count", &cnt.to_string())])
         } else {
             match selected {
-                0 => "未选择文件".to_string(),
+                0 => t("target_none").to_string(),
                 1 => a.jobs.iter().find(|j| j.selected).map(|j| file_name(&j.path)).unwrap_or_default(),
-                n => format!("修改将应用到 {n} 个选中文件"),
+                n => tf("target_multi", &[("n", &n.to_string())]),
             }
         };
         (summary, selected, paged, can_merge, can_unmerge, editing_group, target)
@@ -977,7 +1089,7 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
             ui.set_has_preview(false);
             ui.set_preview_info("".into());
             ui.set_preview_warning("".into());
-            ui.set_preview_message(format!("无法预览：{message}").into());
+            ui.set_preview_message(tf("preview_error", &[("err", &message)]).into());
         }
         Event::PrintStatus { ids, status, done, total } => {
             with_app(|a| {
@@ -986,23 +1098,23 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
                 }
             });
             ui.set_progress(if total > 0 { done as f32 / total as f32 } else { 0.0 });
-            ui.set_status_text(format!("正在打印 {done}/{total}…").into());
+            ui.set_status_text(tf("status_printing_progress", &[("done", &done.to_string()), ("total", &total.to_string())]).into());
             update_rows(ui);
         }
         Event::PrintFinished { ok, failed, cancelled } => {
             with_app(|a| a.cancel = None);
             ui.set_printing(false);
             ui.set_progress(1.0);
-            let mut msg = format!("完成：{ok} 个文件已发送到打印队列");
+            let mut msg = tf("status_print_done", &[("ok", &ok.to_string())]);
             let skipped = with_app(|a| a.skipped);
             if skipped > 0 {
-                msg.push_str(&format!("，跳过 {skipped} 个"));
+                msg.push_str(&tf("status_skipped_short", &[("skipped", &skipped.to_string())]));
             }
             if failed > 0 {
-                msg.push_str(&format!("，{failed} 个失败（见列表）"));
+                msg.push_str(&tf("status_print_failed_suffix", &[("failed", &failed.to_string())]));
             }
             if cancelled {
-                msg.push_str("，已取消剩余任务");
+                msg.push_str(t("status_print_cancelled_suffix"));
             }
             ui.set_status_text(msg.into());
             update_rows(ui);
@@ -1011,12 +1123,23 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
             ui.set_exporting(false);
             match result {
                 Ok((path, pages)) => {
-                    ui.set_status_text(
-                        format!("已导出 {pages} 页，跳过 {} 个文件：{}", with_app(|a| a.skipped), path.display()).into(),
-                    );
+                    let skipped = with_app(|a| a.skipped);
+                    ui.set_status_text(if skipped > 0 {
+                        tf(
+                            "status_export_done_skipped",
+                            &[
+                                ("pages", &pages.to_string()),
+                                ("skipped", &skipped.to_string()),
+                                ("path", &path.display().to_string()),
+                            ],
+                        )
+                        .into()
+                    } else {
+                        tf("status_export_done", &[("pages", &pages.to_string()), ("path", &path.display().to_string())]).into()
+                    });
                     let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
                 }
-                Err(e) => ui.set_status_text(format!("导出失败：{e}").into()),
+                Err(e) => ui.set_status_text(tf("status_export_fail", &[("err", &e)]).into()),
             }
         }
     }

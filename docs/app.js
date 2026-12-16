@@ -95,24 +95,25 @@
     pgGrid.style.gridTemplateColumns = `repeat(${cfg.cols}, 1fr)`;
     pgGrid.style.gridTemplateRows = `repeat(${cfg.rows}, 1fr)`;
 
+    const tr = (k, vars) => (window.CCBPI18n ? window.CCBPI18n.t(k, vars) : k);
     const visible = Math.min(state.count, state.nup);
     pgGrid.innerHTML = '';
     for (let i = 1; i <= visible; i++) {
       const el = document.createElement('div');
       el.className = 'inv-card';
       el.innerHTML = `
-        <div class="inv-head"><span>电子发票 #${i}</span><span>¥${(i * 128).toFixed(0)}</span></div>
+        <div class="inv-head"><span>${tr('pg_inv_title', { i })}</span><span>${tr('pg_currency')}${(i * 128).toFixed(0)}</span></div>
         <div class="inv-lines"><span style="width:82%"></span><span style="width:60%"></span></div>
-        <div class="inv-foot"><span>A5 横版</span><span class="inv-stamp"></span></div>
+        <div class="inv-foot"><span>${tr('pg_inv_foot')}</span><span class="inv-stamp"></span></div>
       `;
       pgGrid.appendChild(el);
     }
 
     const sheets = Math.ceil(state.count / state.nup);
     const saved = Math.max(0, Math.round((1 - sheets / state.count) * 100));
-    if (pgOrient) pgOrient.textContent = cfg.land ? 'A4 横向（自动）' : 'A4 纵向（自动）';
-    if (pgSheets) pgSheets.textContent = `${sheets} 张 A4`;
-    if (pgSaved) pgSaved.textContent = saved > 0 ? `省 ${saved}%` : '标准单页';
+    if (pgOrient) pgOrient.textContent = cfg.land ? tr('pg_orient_land') : tr('pg_orient_port');
+    if (pgSheets) pgSheets.textContent = tr('pg_sheets_fmt', { n: sheets });
+    if (pgSaved) pgSaved.textContent = saved > 0 ? tr('pg_saved_fmt', { p: saved }) : tr('pg_saved_none');
 
     document.querySelectorAll('#pg-count-btns .seg-btn').forEach((b) => {
       b.classList.toggle('is-active', Number(b.dataset.count) === state.count);
@@ -130,21 +131,25 @@
       state.count = Number(b.dataset.count);
       state.nup = smartNup(state.count);
       renderPlayground();
+  if (window.CCBPI18n) window.CCBPI18n.onChange(renderPlayground);
     });
   });
   document.querySelectorAll('#pg-nup-btns .seg-btn').forEach((b) => {
     b.addEventListener('click', () => {
       state.nup = Number(b.dataset.nup);
       renderPlayground();
+  if (window.CCBPI18n) window.CCBPI18n.onChange(renderPlayground);
     });
   });
   document.querySelectorAll('#pg-color-btns .seg-btn').forEach((b) => {
     b.addEventListener('click', () => {
       state.color = b.dataset.color;
       renderPlayground();
+  if (window.CCBPI18n) window.CCBPI18n.onChange(renderPlayground);
     });
   });
   renderPlayground();
+  if (window.CCBPI18n) window.CCBPI18n.onChange(renderPlayground);
 
   // 5. 滚动渐显
   const io = new IntersectionObserver((entries) => {
@@ -164,14 +169,19 @@
     .then((data) => {
       if (!data || !data.tag_name) return;
       const tag = data.tag_name.startsWith('v') ? data.tag_name : `v${data.tag_name}`;
-      const heroVersion = document.getElementById('hero-version');
-      const latestTag = document.getElementById('latest-tag');
-      if (heroVersion) heroVersion.textContent = `最新版本 ${tag}`;
-      if (latestTag) latestTag.textContent = tag;
+      if (window.CCBPI18n) {
+        window.CCBPI18n.setLatestTag(tag);
+      } else {
+        const heroVersion = document.getElementById('hero-version');
+        const latestTag = document.getElementById('latest-tag');
+        if (heroVersion) heroVersion.textContent = `最新版本 ${tag}`;
+        if (latestTag) latestTag.textContent = tag;
+      }
 
+      const lang = window.CCBPI18n ? window.CCBPI18n.getLang() : 'zh-CN';
       const assets = Array.isArray(data.assets) ? data.assets : [];
       const count = assets.reduce((n, a) => n + a.download_count, 0);
-      document.getElementById('stat-current').textContent = count.toLocaleString('zh-CN');
+      document.getElementById('stat-current').textContent = count.toLocaleString(lang);
       document.getElementById('stat-date').textContent = data.published_at.slice(0,10);
       const setupAsset = assets.find((a) => a.name && a.name.endsWith('-setup.exe'));
       const zipAsset = assets.find((a) => a.name && a.name.endsWith('.zip'));
@@ -216,11 +226,12 @@
     }
   }
   totalDownloads().then(n => {
-    document.getElementById('stat-total').textContent = n.toLocaleString('zh-CN');
+    const lang = window.CCBPI18n ? window.CCBPI18n.getLang() : 'zh-CN';
+    document.getElementById('stat-total').textContent = n.toLocaleString(lang);
   }).catch(() => {
     const link = document.createElement('a');
     link.href = 'https://github.com/CGodX/CCBatchPrint/releases';
-    link.textContent = '查看发布页 ↗';
+    link.textContent = window.CCBPI18n ? window.CCBPI18n.t('stats_view_releases') : '查看发布页 ↗';
     document.getElementById('stat-total').replaceChildren(link);
   });
 })();

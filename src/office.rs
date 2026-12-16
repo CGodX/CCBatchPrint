@@ -40,8 +40,6 @@ enum Engine {
     LibreOffice(PathBuf),
 }
 
-pub const NO_ENGINE: &str = "未检测到可用的 Office 软件，无法打印此文件";
-
 /// 检测某类文档可用的引擎（按优先级）
 fn engines_for(app: App) -> Vec<Engine> {
     let mut v = Vec::new();
@@ -158,14 +156,14 @@ fn run(rx: Receiver<(u64, PathBuf)>, on_done: impl Fn(Done)) {
             }
             match app_of(&src) {
                 Some(app) => pending.entry(app).or_default().push((id, src, dst)),
-                None => on_done(Done { id, result: Err("不支持的 Office 格式".into()) }),
+                None => on_done(Done { id, result: Err(crate::i18n::t("err_office_unsupported").into()) }),
             }
         }
         for (app, items) in pending {
             let engines = engines_for(app);
             if engines.is_empty() {
                 for (id, _, _) in items {
-                    on_done(Done { id, result: Err(NO_ENGINE.into()) });
+                    on_done(Done { id, result: Err(crate::i18n::t("err_office_no_engine").into()) });
                 }
                 continue;
             }
@@ -182,7 +180,7 @@ fn run(rx: Receiver<(u64, PathBuf)>, on_done: impl Fn(Done)) {
                     match r {
                         Ok(()) if item.2.exists() => on_done(Done { id: item.0, result: Ok(item.2.clone()) }),
                         Ok(()) => {
-                            last_err.insert(item.0, "转换未生成 PDF".into());
+                            last_err.insert(item.0, crate::i18n::t("err_office_no_pdf").into());
                             next.push(item);
                         }
                         Err(e) => {
@@ -194,8 +192,8 @@ fn run(rx: Receiver<(u64, PathBuf)>, on_done: impl Fn(Done)) {
                 remaining = next;
             }
             for (id, _, _) in remaining {
-                let e = last_err.remove(&id).unwrap_or_else(|| "转换失败".into());
-                on_done(Done { id, result: Err(format!("转换失败：{e}")) });
+                let e = last_err.remove(&id).unwrap_or_else(|| crate::i18n::t("err_office_convert_fail").into());
+                on_done(Done { id, result: Err(crate::i18n::tf("err_office_convert_fail_detail", &[("err", &e)])) });
             }
         }
     }
@@ -235,7 +233,8 @@ fn libreoffice(soffice: &Path, src: &Path, dst: &Path) -> Result<()> {
     let out = run_with_timeout(cmd, Duration::from_secs(180))?;
     let produced = outdir.join(format!("{}.pdf", src.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default()));
     if !produced.exists() {
-        bail!("LibreOffice 未生成 PDF：{}", String::from_utf8_lossy(&out.stderr).trim());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        bail!("{}", crate::i18n::tf("err_office_lo_no_pdf", &[("err", stderr.trim())]));
     }
     std::fs::rename(&produced, dst).or_else(|_| std::fs::copy(&produced, dst).map(|_| ()))?;
     let _ = std::fs::remove_file(&produced);
@@ -252,7 +251,7 @@ fn run_with_timeout(mut cmd: std::process::Command, timeout: Duration) -> Result
         }
         if start.elapsed() > timeout {
             let _ = child.kill();
-            bail!("转换超时");
+            bail!("{}", crate::i18n::t("err_office_timeout"));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -272,11 +271,12 @@ fn com_batch(wps: bool, app: App, items: &[(u64, PathBuf, PathBuf)]) -> Result<V
     let list = cache_dir().join(format!("batch-{}.txt", std::process::id()));
     let content: String = items.iter().map(|(_, s, d)| format!("{}|{}\n", s.display(), d.display())).collect();
     std::fs::write(&list, content)?;
+    let com_start_err = crate::i18n::tf("err_office_com_start", &[("progid", progid)]).replace('"', "`\"");
     let script = format!(
         r#"$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $items = Get-Content -LiteralPath '{list}' -Encoding UTF8 | Where-Object {{ $_ }}
-try {{ $app = New-Object -ComObject '{progid}' }} catch {{ foreach ($l in $items) {{ "ERR|无法启动 {progid}" }}; exit }}
+try {{ $app = New-Object -ComObject '{progid}' }} catch {{ foreach ($l in $items) {{ "ERR|{com_start_err}" }}; exit }}
 try {{ $app.Visible = $false }} catch {{}}
 try {{ $app.DisplayAlerts = 0 }} catch {{}}
 foreach ($line in $items) {{
@@ -314,7 +314,11 @@ try {{ $app.Quit() }} catch {{}}
         })
         .collect();
     if results.len() != items.len() {
-        let err = String::from_utf8_lossy(&out.stderr).lines().find(|l| !l.trim().is_empty()).unwrap_or("转换进程异常退出").to_string();
+        let err = String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or(crate::i18n::t("err_office_process_exit"))
+            .to_string();
         results.resize(items.len(), Err(err));
     }
     Ok(results)

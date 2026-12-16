@@ -18,6 +18,8 @@ pub struct Config {
     pub sort_desc: bool,
     /// 安装版首次启动时是否已自动注册过右键菜单（用户移除后不再自动注册）
     pub menu_auto_done: bool,
+    /// 界面语言偏好（None = 跟随系统，Some("zh-CN" | "en" | "zh-TW" | "ja" | "ko" | "es" | "de" | "fr")）
+    pub language: Option<String>,
 }
 
 impl Default for Config {
@@ -29,6 +31,7 @@ impl Default for Config {
             sort: SortKey::Manual,
             sort_desc: false,
             menu_auto_done: false,
+            language: None,
         }
     }
 }

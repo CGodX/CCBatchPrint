@@ -51,7 +51,7 @@ struct Update {
 }
 
 fn select(release: Release, current: &str, installed: bool) -> Result<Option<Update>> {
-    let version = Version::parse(release.tag_name.strip_prefix('v').context("无效的版本标签")?)?;
+    let version = Version::parse(release.tag_name.strip_prefix('v').context(crate::i18n::t("upd_invalid_tag"))?)?;
     if release.draft
         || release.prerelease
         || !version.pre.is_empty()
@@ -62,13 +62,13 @@ fn select(release: Release, current: &str, installed: bool) -> Result<Option<Upd
     }
     let suffix = if installed { "-setup.exe" } else { ".zip" };
     let name = format!("CCBatchPrint-{version}-win-x64{suffix}");
-    let asset = release.assets.iter().find(|a| a.name == name).context("发布页缺少匹配的 Windows x64 安装文件")?;
+    let asset = release.assets.iter().find(|a| a.name == name).context(crate::i18n::t("upd_missing_asset"))?;
     let hash = asset
         .digest
         .as_deref()
         .and_then(|s| s.strip_prefix("sha256:"))
         .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        .context("无法验证更新包，缺少 SHA-256")?
+        .context(crate::i18n::t("upd_missing_sha256"))?
         .to_owned();
     Ok(Some(Update { version, name, hash, size: asset.size, installed }))
 }
@@ -87,7 +87,7 @@ fn powershell(script: &str) -> Command {
 fn execute(cmd: &mut Command) -> Result<Vec<u8>> {
     let result = cmd.output()?;
     if !result.status.success() {
-        bail!("{}", String::from_utf8_lossy(&result.stderr).lines().next().unwrap_or("PowerShell 执行失败"));
+        bail!("{}", String::from_utf8_lossy(&result.stderr).lines().next().unwrap_or(crate::i18n::t("upd_ps_failed")));
     }
     Ok(result.stdout)
 }
@@ -98,7 +98,7 @@ fn check() -> Result<Option<Update>> {
         .open_subkey(r"Software\CCBatchPrint")
         .and_then(|key| key.get_value::<String, _>("InstallDir"))
         .is_ok_and(|dir| exe.parent().is_some_and(|p| p.to_string_lossy().eq_ignore_ascii_case(&dir)));
-    let bytes = execute(&mut powershell(CHECK)).context("无法访问 GitHub Releases，请检查网络后重试")?;
+    let bytes = execute(&mut powershell(CHECK)).context(crate::i18n::t("upd_network_err"))?;
     select(serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?, CURRENT, installed)
 }
 
@@ -119,10 +119,10 @@ fn download(update: &Update, cancel: &AtomicBool, weak: &slint::Weak<AppWindow>)
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
-            bail!("已取消下载");
+            bail!("{}", crate::i18n::t("upd_cancelled"));
         }
         if let Some(status) = child.try_wait()? {
-            ensure!(status.success(), "下载或 SHA-256 校验失败");
+            ensure!(status.success(), "{}", crate::i18n::t("upd_verify_failed"));
             break;
         }
         if let Ok(meta) = file.metadata()
@@ -134,9 +134,9 @@ fn download(update: &Update, cancel: &AtomicBool, weak: &slint::Weak<AppWindow>)
                 let _ = weak.upgrade_in_event_loop(move |ui| {
                     ui.set_download_progress(percent as f32 / 100.);
                     ui.set_update_message(if percent == 100 {
-                        "正在校验 SHA-256…".into()
+                        crate::i18n::t("upd_verifying").into()
                     } else {
-                        format!("正在下载更新包 {percent}%").into()
+                        crate::i18n::tf("upd_downloading_pct", &[("percent", &percent.to_string())]).into()
                     });
                 });
             }
@@ -148,9 +148,9 @@ fn download(update: &Update, cancel: &AtomicBool, weak: &slint::Weak<AppWindow>)
 
 fn launch(pkg: Package) -> Result<()> {
     let exe = std::env::current_exe()?;
-    let root = exe.parent().context("无法定位程序目录")?;
-    ensure!(pkg.installed || root.join("ccbatchprint.exe") == exe, "请使用原始程序文件名升级绿色版");
-    crate::app::save_for_update().context("队列保存失败，已停止升级")?;
+    let root = exe.parent().context(crate::i18n::t("upd_no_dir"))?;
+    ensure!(pkg.installed || root.join("ccbatchprint.exe") == exe, "{}", crate::i18n::t("upd_portable_name"));
+    crate::app::save_for_update().context(crate::i18n::t("upd_save_queue_failed"))?;
     let script = if pkg.installed { include_str!("installed-update.ps1") } else { include_str!("portable-update.ps1") };
     powershell(script)
         .env("CC_FILE", &pkg.file)
@@ -171,21 +171,37 @@ thread_local! {
     static PENDING: std::cell::RefCell<Option<Update>> = const { std::cell::RefCell::new(None) };
 }
 
+pub fn refresh_labels(ui: &AppWindow) {
+    if !ui.get_updating() {
+        PENDING.with_borrow(|p| {
+            ui.set_update_label(
+                p.as_ref()
+                    .map(|u| crate::i18n::tf("upd_upgrade_to", &[("version", &u.version.to_string())]))
+                    .unwrap_or_else(|| crate::i18n::t("btn_check_update").into())
+                    .into(),
+            );
+        });
+    }
+}
+
 fn ready(ui: &AppWindow, available: Option<Update>) {
     ui.set_updating(false);
     ui.set_update_available(available.is_some());
-    ui.set_update_label(available.as_ref().map(|u| format!("升级到 {}", u.version)).unwrap_or_else(|| "检查更新".into()).into());
+    ui.set_update_label(
+        available
+            .as_ref()
+            .map(|u| crate::i18n::tf("upd_upgrade_to", &[("version", &u.version.to_string())]))
+            .unwrap_or_else(|| crate::i18n::t("btn_check_update").into())
+            .into(),
+    );
     PENDING.set(available);
 }
 
 fn install(ui: &AppWindow, update: Update) {
+    let body_key = if update.installed { "upd_dialog_body_installed" } else { "upd_dialog_body_portable" };
     let yes = rfd::MessageDialog::new()
-        .set_title("升级 CCBatchPrint")
-        .set_description(format!(
-            "当前版本 {CURRENT}，新版本 {}。\n下载并校验成功后将退出程序{}，重启后将恢复当前队列。是否继续？",
-            update.version,
-            if update.installed { "并启动安装向导" } else { "，替换绿色版并重新启动" }
-        ))
+        .set_title(crate::i18n::t("upd_dialog_title"))
+        .set_description(crate::i18n::tf(body_key, &[("current", CURRENT), ("next", &update.version.to_string())]))
         .set_buttons(rfd::MessageButtons::YesNo)
         .show();
     if yes != rfd::MessageDialogResult::Yes {
@@ -196,8 +212,8 @@ fn install(ui: &AppWindow, update: Update) {
     CANCEL.set(Some(cancel.clone()));
     ui.set_downloading(true);
     ui.set_download_progress(0.);
-    ui.set_update_label("正在下载".into());
-    ui.set_update_message("正在下载并校验更新包，请稍候…".into());
+    ui.set_update_label(crate::i18n::t("upd_downloading").into());
+    ui.set_update_message(crate::i18n::t("upd_downloading_msg").into());
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let result = download(&update, &cancel, &weak);
@@ -206,15 +222,15 @@ fn install(ui: &AppWindow, update: Update) {
             ui.set_downloading(false);
             ready(&ui, Some(update));
             if cancel.load(Ordering::Relaxed) {
-                ui.set_update_message("已取消下载，可重新升级".into());
+                ui.set_update_message(crate::i18n::t("upd_cancelled_msg").into());
                 return;
             }
             if ui.get_printing() || ui.get_exporting() || ui.get_waiting() || ui.get_scanning() || crate::transfer::pending() {
-                ui.set_update_message("队列正在处理，请完成后重新点击升级".into());
+                ui.set_update_message(crate::i18n::t("upd_busy_msg").into());
                 return;
             }
             if let Err(e) = result.and_then(launch) {
-                ui.set_update_message(format!("升级失败：{e}。请重试。").into());
+                ui.set_update_message(crate::i18n::tf("upd_failed_msg", &[("err", &e.to_string())]).into());
                 ui.set_update_open(true);
             }
         });
@@ -226,14 +242,14 @@ fn last_check() -> Option<PathBuf> {
 }
 fn start_check(ui: &AppWindow) {
     ui.set_updating(true);
-    ui.set_update_label("检查中…".into());
-    ui.set_update_message("正在检查可用版本…".into());
+    ui.set_update_label(crate::i18n::t("upd_checking").into());
+    ui.set_update_message(crate::i18n::t("upd_checking_msg").into());
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let result = check();
         let _ = weak.upgrade_in_event_loop(move |ui| match result {
             Ok(Some(update)) => {
-                ui.set_update_message(format!("发现新版本 {}，可下载并升级。", update.version).into());
+                ui.set_update_message(crate::i18n::tf("upd_available_msg", &[("version", &update.version.to_string())]).into());
                 ready(&ui, Some(update));
             }
             Ok(None) => {
@@ -242,11 +258,11 @@ fn start_check(ui: &AppWindow) {
                     let _ = std::fs::write(path, []);
                 }
                 ready(&ui, None);
-                ui.set_update_message("已是最新版本".into());
+                ui.set_update_message(crate::i18n::t("upd_up_to_date").into());
             }
             Err(e) => {
                 ready(&ui, None);
-                ui.set_update_message(format!("检查失败：{e}").into());
+                ui.set_update_message(crate::i18n::tf("upd_check_failed", &[("err", &e.to_string())]).into());
             }
         });
     });

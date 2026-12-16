@@ -1,5 +1,6 @@
 //! 文档加载与页面渲染（PDF / 图片 / 文本），输出 RGBA 位图。
 
+use crate::i18n::{t, tf};
 use crate::model::FileKind;
 use anyhow::{Context, Result, anyhow, bail};
 use image::{DynamicImage, ImageDecoder, RgbaImage, imageops::FilterType};
@@ -16,24 +17,24 @@ impl Doc {
     pub fn open(pdfium: Option<&'static Pdfium>, path: &Path, kind: FileKind) -> Result<Doc> {
         match kind {
             FileKind::Pdf => {
-                let pdfium = pdfium.ok_or_else(|| anyhow!("缺少 pdfium.dll，无法处理 PDF"))?;
+                let pdfium = pdfium.ok_or_else(|| anyhow!("{}", t("err_pdfium_missing")))?;
                 let doc = pdfium
                     .load_pdf_from_file(path, None)
-                    .map_err(|e| anyhow!("PDF 打开失败：{e}"))?;
+                    .map_err(|e| anyhow!("{}", tf("err_pdf_open", &[("err", &e.to_string())])))?;
                 Ok(Doc::Pdf(doc))
             }
             FileKind::Image => {
                 let mut dec = image::ImageReader::open(path)?
                     .with_guessed_format()?
                     .into_decoder()
-                    .context("图片解码失败")?;
+                    .context(t("err_image_decode"))?;
                 let orient = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
-                let mut img = DynamicImage::from_decoder(dec).context("图片解码失败")?;
+                let mut img = DynamicImage::from_decoder(dec).context(t("err_image_decode"))?;
                 img.apply_orientation(orient);
                 Ok(Doc::Image(img))
             }
             FileKind::Text => Ok(Doc::Text(TextDoc::load(path)?)),
-            FileKind::Office => bail!("Office 文档尚未转换"),
+            FileKind::Office => bail!("{}", t("err_office_not_converted")),
         }
     }
 
@@ -74,7 +75,7 @@ impl Doc {
             Doc::Pdf(d) => {
                 let page = d.pages().get(i as _).map_err(|e| anyhow!("{e}"))?;
                 let cfg = PdfRenderConfig::new().set_target_size(w as _, h as _).render_form_data(true);
-                let bmp = page.render_with_config(&cfg).map_err(|e| anyhow!("PDF 渲染失败：{e}"))?;
+                let bmp = page.render_with_config(&cfg).map_err(|e| anyhow!("{}", tf("err_pdf_render", &[("err", &e.to_string())])))?;
                 let img = bmp.as_image().map_err(|e| anyhow!("{e}"))?;
                 Ok(flatten_white(img.into_rgba8()))
             }
@@ -127,7 +128,7 @@ impl TextDoc {
     pub fn load(path: &Path) -> Result<Self> {
         let len = std::fs::metadata(path)?.len();
         if len > Self::MAX_BYTES {
-            bail!("文本文件超过 8MB，暂不支持");
+            bail!("{}", t("err_text_too_large"));
         }
         let bytes = std::fs::read(path)?;
         let text = decode_text(&bytes);
@@ -188,14 +189,14 @@ mod gdi {
                 };
                 let dc = CreateCompatibleDC(None);
                 if dc.is_invalid() {
-                    bail!("CreateCompatibleDC 失败");
+                    bail!("{}", crate::i18n::t("err_gdi_dc"));
                 }
                 let mut bits = std::ptr::null_mut();
                 let bmp = match CreateDIBSection(Some(dc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0) {
                     Ok(b) => b,
                     Err(e) => {
                         let _ = DeleteDC(dc);
-                        bail!("CreateDIBSection 失败：{e}");
+                        bail!("{}", crate::i18n::tf("err_gdi_dib", &[("err", &e.to_string())]));
                     }
                 };
                 let old = SelectObject(dc, bmp.into());

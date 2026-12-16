@@ -1,6 +1,7 @@
 //! 导出合并 PDF：PDF/Office 页面以矢量方式写入（1 版时原样复制页面，N 合 1 时作为 XObject 缩放放入格子），
 //! 图片与文本以位图写入；选择“黑白”时整张纸栅格化为灰度图，保证输出确实是黑白。
 
+use crate::i18n::tf;
 use crate::plan::{Cell, Sheet};
 use crate::render::{self, Doc};
 use anyhow::{Result, anyhow};
@@ -22,7 +23,7 @@ fn pt(v: f64) -> PdfPoints {
 
 impl PdfWriter {
     pub fn new(pdfium: &'static Pdfium) -> Result<Self> {
-        Ok(Self { doc: pdfium.create_new_pdf().map_err(|e| anyhow!("创建 PDF 失败：{e}"))? })
+        Ok(Self { doc: pdfium.create_new_pdf().map_err(|e| anyhow!("{}", tf("err_pdf_create", &[("err", &e.to_string())])))? })
     }
 
     pub fn page_count(&self) -> usize {
@@ -35,7 +36,7 @@ impl PdfWriter {
         self.doc
             .pages_mut()
             .copy_page_range_from_document(src, (page as PdfPageIndex)..=(page as PdfPageIndex), idx)
-            .map_err(|e| anyhow!("复制页面失败：{e}"))
+            .map_err(|e| anyhow!("{}", tf("err_pdf_copy", &[("err", &e.to_string())])))
     }
 
     /// 写入一张排好版的纸。`doc_of(cell)` 返回格子对应的文档。
@@ -94,7 +95,7 @@ impl PdfWriter {
     }
 
     pub fn save(&self, path: &std::path::Path) -> Result<()> {
-        self.doc.save_to_file(path).map_err(|e| anyhow!("保存 PDF 失败：{e}"))
+        self.doc.save_to_file(path).map_err(|e| anyhow!("{}", tf("err_pdf_save", &[("err", &e.to_string())])))
     }
 }
 

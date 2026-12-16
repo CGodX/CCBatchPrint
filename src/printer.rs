@@ -54,7 +54,7 @@ struct PrinterHandle(PRINTER_HANDLE);
 impl PrinterHandle {
     fn open(name: &HSTRING) -> Result<Self> {
         let mut h = PRINTER_HANDLE::default();
-        unsafe { OpenPrinterW(name, &mut h, None) }.map_err(|e| anyhow!("无法打开打印机：{e}"))?;
+        unsafe { OpenPrinterW(name, &mut h, None) }.map_err(|e| anyhow!("{}", crate::i18n::tf("err_printer_open", &[("err", &e.to_string())])))?;
         Ok(Self(h))
     }
 }
@@ -81,13 +81,13 @@ impl DevMode {
         unsafe {
             let size = DocumentPropertiesW(None, h.0, &name, None, None, 0);
             if size <= 0 {
-                bail!("读取打印机设置失败");
+                bail!("{}", crate::i18n::t("err_printer_settings"));
             }
             let words = (size as usize).div_ceil(8);
             let mut input = vec![0u64; words];
             let pin = input.as_mut_ptr() as *mut DEVMODEW;
             if DocumentPropertiesW(None, h.0, &name, Some(pin), None, DM_OUT_BUFFER.0) < 0 {
-                bail!("读取打印机设置失败");
+                bail!("{}", crate::i18n::t("err_printer_settings"));
             }
             let dm = &mut *pin;
             let mut fields = dm.dmFields.0;
@@ -154,12 +154,12 @@ pub fn query_geometry(printer: &str, s: &PrintSettings, orient: PageOrient) -> R
     unsafe {
         let hdc = CreateICW(w!("WINSPOOL"), &HSTRING::from(printer), PCWSTR::null(), Some(dm.as_ptr()));
         if hdc.is_invalid() {
-            bail!("无法获取打印机信息");
+            bail!("{}", crate::i18n::t("err_printer_info"));
         }
         let g = geometry_of(hdc);
         let _ = DeleteDC(hdc);
         if g.phys_w <= 0.0 || g.print_w <= 0.0 {
-            bail!("打印机返回的纸张尺寸无效");
+            bail!("{}", crate::i18n::t("err_printer_paper_invalid"));
         }
         Ok(g)
     }
@@ -191,7 +191,7 @@ pub fn print_sheets(
     cancel: &AtomicBool,
 ) -> Result<()> {
     if sheets.is_empty() {
-        bail!("没有可打印的页面");
+        bail!("{}", crate::i18n::t("err_no_printable_pages"));
     }
     let mut dm_portrait = None;
     let mut dm_landscape = None;
@@ -218,7 +218,7 @@ pub fn print_sheets(
         let mut cur = sheets[0].orient;
         let hdc = CreateDCW(w!("WINSPOOL"), &HSTRING::from(printer), PCWSTR::null(), Some(devmode(cur)?));
         if hdc.is_invalid() {
-            bail!("无法连接打印机");
+            bail!("{}", crate::i18n::t("err_printer_connect"));
         }
         let mut guard = DcGuard { hdc, in_doc: false };
         let name = HSTRING::from(doc_name);
@@ -230,37 +230,37 @@ pub fn print_sheets(
             ..Default::default()
         };
         if StartDocW(hdc, &di) <= 0 {
-            bail!("StartDoc 失败（打印机脱机或已取消）");
+            bail!("{}", crate::i18n::t("err_printer_start_doc"));
         }
         guard.in_doc = true;
 
         for item in seq {
             if cancel.load(Ordering::Relaxed) {
-                bail!("已取消");
+                bail!("{}", crate::i18n::t("err_printer_cancelled"));
             }
             let orient = item.map(|i| sheets[i].orient).unwrap_or(cur);
             if orient != cur {
                 let r = ResetDCW(hdc, devmode(orient)?);
                 if r.is_invalid() {
-                    bail!("切换纸张方向失败");
+                    bail!("{}", crate::i18n::t("err_printer_orient"));
                 }
                 cur = orient;
             }
             if StartPage(hdc) <= 0 {
-                bail!("StartPage 失败");
+                bail!("{}", crate::i18n::t("err_printer_start_page"));
             }
             if let Some(i) = item {
                 let g = geometry_of(hdc);
                 let k = (MAX_RENDER_DPI / g.dpi_x).min(1.0);
                 for cell in &sheets[i].cells {
                     if cancel.load(Ordering::Relaxed) {
-                        bail!("已取消");
+                        bail!("{}", crate::i18n::t("err_printer_cancelled"));
                     }
                     let rect = cell.rect.scale(g.phys_w, g.phys_h);
                     let rw = (rect.w * k).round().max(1.0) as u32;
                     let rh = (rect.h * k).round().max(1.0) as u32;
                     let img = render(cell, rw, rh)?;
-                    if cancel.load(Ordering::Relaxed) { bail!("已取消"); }
+                    if cancel.load(Ordering::Relaxed) { bail!("{}", crate::i18n::t("err_printer_cancelled")); }
                     // 打印机 DC 原点 = 可打印区域左上角
                     blit(
                         hdc,
@@ -274,12 +274,12 @@ pub fn print_sheets(
                 }
             }
             if EndPage(hdc) <= 0 {
-                bail!("EndPage 失败");
+                bail!("{}", crate::i18n::t("err_printer_end_page"));
             }
         }
-        if cancel.load(Ordering::Relaxed) { bail!("已取消"); }
+        if cancel.load(Ordering::Relaxed) { bail!("{}", crate::i18n::t("err_printer_cancelled")); }
         if EndDoc(hdc) <= 0 {
-            bail!("EndDoc 失败");
+            bail!("{}", crate::i18n::t("err_printer_end_doc"));
         }
         guard.in_doc = false;
     }
@@ -350,7 +350,7 @@ unsafe fn blit(hdc: HDC, img: &RgbaImage, x: i32, y: i32, w: i32, h: i32, mono: 
             SRCCOPY,
         );
         if r == 0 {
-            bail!("向打印机输出图像失败");
+            bail!("{}", crate::i18n::t("err_printer_output"));
         }
     }
     Ok(())

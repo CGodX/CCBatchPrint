@@ -22,19 +22,30 @@
         <img src="./assets/logo.svg" alt="CCBatchPrint" width="28" height="28" />
         <span class="brand-name">CCBatchPrint</span>
       </a>
-      <nav class="nav" aria-label="主导航">
-        <a href="#playground">拼版演示</a>
-        <a href="#features">功能</a>
-        <a href="#workflow">格式与快捷键</a>
-        <a href="#download">下载安装</a>
-        <a href="#changelog">更新记录</a>
+      <nav class="nav" aria-label="主导航" data-i18n-aria="nav_aria">
+        <a href="#playground" data-i18n="nav_playground">拼版演示</a>
+        <a href="#features" data-i18n="nav_features">功能</a>
+        <a href="#workflow" data-i18n="nav_workflow">格式与快捷键</a>
+        <a href="#download" data-i18n="nav_download">下载安装</a>
+        <a href="#changelog" data-i18n="nav_changelog">更新记录</a>
       </nav>
       <div class="topbar-actions">
+        <select id="lang-select" class="lang-select" aria-label="Language">
+          <option value="auto">🌐 跟随系统</option>
+          <option value="zh-CN">简体中文</option>
+          <option value="en">English</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="es">Español</option>
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+        </select>
         <a class="btn-ghost" href="https://github.com/CGodX/CCBatchPrint" target="_blank" rel="noopener">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.38 7.86 10.9.58.11.79-.25.79-.56v-2.02c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
           <span>GitHub</span>
         </a>
-        <a class="btn-primary btn-sm" href="#download">立即下载</a>
+        <a class="btn-primary btn-sm" href="#download" data-i18n="nav_cta">立即下载</a>
       </div>
     </div>
   </header>
@@ -46,23 +57,23 @@
         <div class="hero-header reveal">
           <div class="version-pill">
             <span class="pulse-dot"></span>
-            <span id="hero-version">稳定版下载</span>
+            <span id="hero-version" data-i18n="hero_version">最新版本 v0.4.0</span>
             <span class="sep">·</span>
             <span>Windows 10 / 11 · x64</span>
           </div>
-          <h1>多种文件，<br /><span class="gradient-text">一次打印。</span></h1>
-          <p class="hero-desc">从聊天窗口或文件夹拖入 PDF、Office 文档和图片。按文件选页、调顺序、拼版，预览后直接打印或合并为 PDF。</p>
+          <h1 data-i18n-html="hero_h1">多种文件，<br /><span class="gradient-text">一次打印。</span></h1>
+          <p class="hero-desc" data-i18n="hero_desc">从聊天窗口或文件夹拖入 PDF、Office 文档和图片。按文件选页、调顺序、拼版，预览后直接打印或合并为 PDF。</p>
           <div class="hero-cta">
             <a class="btn-primary btn-lg btn-glow" id="hero-download-btn" href="https://github.com/CGodX/CCBatchPrint/releases/latest">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>下载安装版</span>
+              <span data-i18n="hero_dl_exe">下载安装版</span>
             </a>
-            <a class="btn-secondary btn-lg" id="hero-zip-btn" href="https://github.com/CGodX/CCBatchPrint/releases/latest">下载绿色版</a>
+            <a class="btn-secondary btn-lg" id="hero-zip-btn" href="https://github.com/CGodX/CCBatchPrint/releases/latest" data-i18n="hero_dl_zip">下载绿色版</a>
 
           </div>
 
-          <div class="hero-notes">免费开源 &nbsp; / &nbsp; 本地处理文档 &nbsp; / &nbsp; 支持自动检查更新</div>
-          <a class="demo-link" href="#playground">试试 2、4、6、9 合 1 拼版 <span aria-hidden="true">↓</span></a>
+          <div class="hero-notes" data-i18n-html="hero_notes">免费开源 &nbsp; / &nbsp; 本地处理文档 &nbsp; / &nbsp; 支持自动检查更新</div>
+          <a class="demo-link" href="#playground" data-i18n="hero_try_pg">试试 2、4、6、9 合 1 拼版 <span aria-hidden="true">↓</span></a>
         </div>
 
         <!-- Application screenshots -->
@@ -71,27 +82,27 @@
           <div class="window-frame">
             <div class="window-bar">
               <span class="frame-name">CCBatchPrint</span>
-              <div class="preview-tabs" role="tablist" aria-label="界面预览切换">
-                <button class="preview-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="preview-main" data-preview="main">奇偶页筛选</button>
-                <button class="preview-tab" type="button" role="tab" aria-selected="false" aria-controls="preview-impose" data-preview="impose" tabindex="-1">凭证拼版</button>
+              <div class="preview-tabs" role="tablist" aria-label="界面预览切换" data-i18n-aria="tabs_aria">
+                <button class="preview-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="preview-main" data-preview="main" data-i18n="tab_main">奇偶页筛选</button>
+                <button class="preview-tab" type="button" role="tab" aria-selected="false" aria-controls="preview-impose" data-preview="impose" tabindex="-1" data-i18n="tab_impose">凭证拼版</button>
               </div>
-              <button class="zoom-hint-btn" id="open-lightbox" type="button" title="点击放大查看高清截图">
+              <button class="zoom-hint-btn" id="open-lightbox" type="button" title="点击放大查看高清截图" data-i18n-title="zoom_hint_title">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-                <span>高清大图</span>
+                <span data-i18n="zoom_hint_btn">高清大图</span>
               </button>
             </div>
             <div class="preview-stage">
-              <img role="tabpanel" aria-label="奇偶页筛选" id="preview-main" width="1320" height="860" class="preview-img is-active" src="./assets/main.png" alt="5 页运营报告选择奇数页后，预览显示 3 页" />
-              <img role="tabpanel" aria-label="凭证拼版" id="preview-impose" width="1320" height="860" class="preview-img" src="./assets/impose.png" alt="两张横向报销凭证合并到一张 A4 纸上" />
+              <img role="tabpanel" aria-label="奇偶页筛选" id="preview-main" width="1320" height="860" class="preview-img is-active" src="./assets/main.png" alt="5 页运营报告选择奇数页后，预览显示 3 页" data-i18n-alt="alt_main" />
+              <img role="tabpanel" aria-label="凭证拼版" id="preview-impose" width="1320" height="860" class="preview-img" src="./assets/impose.png" alt="两张横向报销凭证合并到一张 A4 纸上" data-i18n-alt="alt_impose" />
             </div>
           </div>
         </div>
         <div class="release-stats" role="group" aria-label="GitHub 发布统计，包含重复下载">
-          <a href="https://github.com/CGodX/CCBatchPrint/releases" class="stats-source">GitHub Releases <span>查看全部版本 ↗</span></a>
-          <div><span title="统计所有 GitHub 发布附件的下载次数，包含重复下载">累计下载</span><strong id="stat-total">—</strong></div>
-          <div><span>当前版本下载</span><strong id="stat-current">—</strong></div>
-          <div><span>安装包大小</span><strong id="stat-size">—</strong></div>
-          <div><span>发布日期</span><strong id="stat-date">—</strong></div>
+          <a href="https://github.com/CGodX/CCBatchPrint/releases" class="stats-source">GitHub Releases <span data-i18n="stats_all">查看全部版本 ↗</span></a>
+          <div><span data-i18n="stats_total">累计下载</span><strong id="stat-total">—</strong></div>
+          <div><span data-i18n="stats_current">当前版本下载</span><strong id="stat-current">—</strong></div>
+          <div><span data-i18n="stats_size">安装包大小</span><strong id="stat-size">—</strong></div>
+          <div><span data-i18n="stats_date">发布日期</span><strong id="stat-date">—</strong></div>
         </div>
       </div>
     </section>
@@ -101,43 +112,43 @@
       <div class="container">
         <div class="section-head reveal">
           <span class="eyebrow">LIVE ENGINE PREVIEW</span>
-          <h2>一张 A4 纸，可以放几张凭证？</h2>
-          <p>调整横版凭证数量，比较不同拼版方式的用纸量。此处按单面模拟，实际边距以打印机预览为准。</p>
+          <h2 data-i18n="pg_h2">一张 A4 纸，可以放几张凭证？</h2>
+          <p data-i18n="pg_desc">调整横版凭证数量，比较不同拼版方式的用纸量。此处按单面模拟，实际边距以打印机预览为准。</p>
         </div>
 
         <div class="playground-shell reveal">
           <div class="pg-controls">
             <div class="pg-group">
-              <span class="pg-label">选择发票张数（自动推荐拼版）</span>
+              <span class="pg-label" data-i18n="pg_count_lbl">选择发票张数（自动推荐拼版）</span>
               <div class="seg-group" id="pg-count-btns">
-                <button type="button" class="seg-btn" data-count="1">1 张</button>
-                <button type="button" class="seg-btn" data-count="2">2 张</button>
-                <button type="button" class="seg-btn is-active" data-count="4">4 张</button>
-                <button type="button" class="seg-btn" data-count="6">6 张</button>
-                <button type="button" class="seg-btn" data-count="9">9 张</button>
+                <button type="button" class="seg-btn" data-count="1" data-i18n="pg_c1">1 张</button>
+                <button type="button" class="seg-btn" data-count="2" data-i18n="pg_c2">2 张</button>
+                <button type="button" class="seg-btn is-active" data-count="4" data-i18n="pg_c4">4 张</button>
+                <button type="button" class="seg-btn" data-count="6" data-i18n="pg_c6">6 张</button>
+                <button type="button" class="seg-btn" data-count="9" data-i18n="pg_c9">9 张</button>
               </div>
             </div>
             <div class="pg-group">
-              <span class="pg-label">每张纸版数</span>
+              <span class="pg-label" data-i18n="pg_nup_lbl">每张纸版数</span>
               <div class="seg-group" id="pg-nup-btns">
-                <button type="button" class="seg-btn" data-nup="1">1 版</button>
-                <button type="button" class="seg-btn" data-nup="2">2 合 1</button>
-                <button type="button" class="seg-btn is-active" data-nup="4">4 合 1</button>
-                <button type="button" class="seg-btn" data-nup="6">6 合 1</button>
-                <button type="button" class="seg-btn" data-nup="9">9 合 1</button>
+                <button type="button" class="seg-btn" data-nup="1" data-i18n="pg_n1">1 版</button>
+                <button type="button" class="seg-btn" data-nup="2" data-i18n="pg_n2">2 合 1</button>
+                <button type="button" class="seg-btn is-active" data-nup="4" data-i18n="pg_n4">4 合 1</button>
+                <button type="button" class="seg-btn" data-nup="6" data-i18n="pg_n6">6 合 1</button>
+                <button type="button" class="seg-btn" data-nup="9" data-i18n="pg_n9">9 合 1</button>
               </div>
             </div>
             <div class="pg-group">
-              <span class="pg-label">色彩模式</span>
+              <span class="pg-label" data-i18n="pg_color_lbl">色彩模式</span>
               <div class="seg-group" id="pg-color-btns">
-                <button type="button" class="seg-btn is-active" data-color="color">彩色</button>
-                <button type="button" class="seg-btn" data-color="mono">黑白灰度</button>
+                <button type="button" class="seg-btn is-active" data-color="color" data-i18n="pg_color">彩色</button>
+                <button type="button" class="seg-btn" data-color="mono" data-i18n="pg_mono">黑白灰度</button>
               </div>
             </div>
             <div class="pg-readout">
-              <div class="pg-stat"><span>纸张方向</span><strong id="pg-orient">A4 横向（自动）</strong></div>
-              <div class="pg-stat"><span>消耗纸张</span><strong id="pg-sheets">1 张 A4</strong></div>
-              <div class="pg-stat"><span>节省纸张</span><strong id="pg-saved" class="text-green">省 75%</strong></div>
+              <div class="pg-stat"><span data-i18n="pg_stat_orient">纸张方向</span><strong id="pg-orient">A4 横向（自动）</strong></div>
+              <div class="pg-stat"><span data-i18n="pg_stat_sheets">消耗纸张</span><strong id="pg-sheets">1 张 A4</strong></div>
+              <div class="pg-stat"><span data-i18n="pg_stat_saved">节省纸张</span><strong id="pg-saved" class="text-green">省 75%</strong></div>
             </div>
           </div>
 
@@ -157,8 +168,8 @@
       <div class="container">
         <div class="section-head reveal">
           <span class="eyebrow">CAPABILITIES</span>
-          <h2>从收集材料到交付成稿</h2>
-          <p>同一批材料中，报告可以只打奇数页，凭证可以两张合印，其他文件保留各自的设置。</p>
+          <h2 data-i18n="feat_h2">从收集材料到交付成稿</h2>
+          <p data-i18n="feat_desc">同一批材料中，报告可以只打奇数页，凭证可以两张合印，其他文件保留各自的设置。</p>
         </div>
 
         <div class="bento-grid">
@@ -166,48 +177,48 @@
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
             </div>
-            <h3>拖入文件，随时调整队列</h3>
-            <p>从资源管理器或聊天工具拖入文件，也可以用 Ctrl + V 粘贴。拖动行调整顺序，Ctrl + D 复制任务，Ctrl + Z 撤销队列操作。正常退出后可恢复上一次队列。</p>
+            <h3 data-i18n="f1_h3">拖入文件，随时调整队列</h3>
+            <p data-i18n-html="f1_p">从资源管理器或聊天工具拖入文件，也可以用 Ctrl + V 粘贴。拖动行调整顺序，Ctrl + D 复制任务，Ctrl + Z 撤销队列操作。正常退出后可恢复上一次队列。</p>
           </article>
 
           <article class="bento-card spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg>
             </div>
-            <h3>从右键菜单开始</h3>
-            <p>选中文件或文件夹，右键即可发送到批量打印队列。安装时可选装 Windows 11 一级菜单，绿色版也可以在程序内启用。</p>
+            <h3 data-i18n="f2_h3">从右键菜单开始</h3>
+            <p data-i18n-html="f2_p">选中文件或文件夹，右键即可发送到批量打印队列。安装时可选装 Windows 11 一级菜单，绿色版也可以在程序内启用。</p>
           </article>
 
           <article class="bento-card spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
             </div>
-            <h3>按页筛选，放大核对</h3>
-            <p>点击奇数页或偶数页直接填入，点 × 恢复全部页。也可输入 2-4, 7, 10-。预览会标出超出可打印区域的内容。</p>
+            <h3 data-i18n="f3_h3">按页筛选，放大核对</h3>
+            <p data-i18n-html="f3_p">点击奇数页或偶数页直接填入，点 × 恢复全部页。也可输入 2-4, 7, 10-。预览会标出超出可打印区域的内容。</p>
           </article>
 
           <article class="bento-card spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6M9 15l3 3 3-3"/></svg>
             </div>
-            <h3>按预览导出 PDF</h3>
-            <p>导出全部或选中任务，保留队列顺序和拼版布局。单版彩色 PDF 也能按原页面尺寸合并。</p>
+            <h3 data-i18n="f4_h3">按预览导出 PDF</h3>
+            <p data-i18n-html="f4_p">导出全部或选中任务，保留队列顺序和拼版布局。单版彩色 PDF 也能按原页面尺寸合并。</p>
           </article>
 
           <article class="bento-card spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M8 13h8M8 17h5"/></svg>
             </div>
-            <h3>按组拼版，按文件设定</h3>
-            <p>选择几张凭证合并拼版，打印或导出会包含整组。取消拼版后恢复每张 1 页，保留各文件原来的其他设置。</p>
+            <h3 data-i18n="f5_h3">按组拼版，按文件设定</h3>
+            <p data-i18n-html="f5_p">选择几张凭证合并拼版，打印或导出会包含整组。取消拼版后恢复每张 1 页，保留各文件原来的其他设置。</p>
           </article>
 
           <article class="bento-card bento-wide spotlight reveal">
             <div class="card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
             </div>
-            <h3>提交前确认，失败后可重试</h3>
-            <p>Office 文件转换完成后再输出。大批量打印前可核对份数和预计用纸，失败项可以单独重试。启动时自动检查更新，确认后下载并校验，重启时恢复队列。</p>
+            <h3 data-i18n="f6_h3">提交前确认，失败后可重试</h3>
+            <p data-i18n-html="f6_p">Office 文件转换完成后再输出。大批量打印前可核对份数和预计用纸，失败项可以单独重试。启动时自动检查更新，确认后下载并校验，重启时恢复队列。</p>
           </article>
         </div>
       </div>
@@ -217,42 +228,42 @@
     <section id="workflow" class="section">
       <div class="container two-col">
         <div class="panel-box spotlight reveal">
-          <h3>支持格式一览</h3>
-          <p class="box-desc">所有解析、排版、转换与渲染全部在本地完成，保护文档隐私。</p>
+          <h3 data-i18n="fmt_h3">支持格式一览</h3>
+          <p class="box-desc" data-i18n="fmt_desc">所有解析、排版、转换与渲染全部在本地完成，保护文档隐私。</p>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>类型</th>
-                  <th>扩展名</th>
-                  <th>页码范围</th>
-                  <th>渲染引擎</th>
+                  <th data-i18n="fmt_th_type">类型</th>
+                  <th data-i18n="fmt_th_ext">扩展名</th>
+                  <th data-i18n="fmt_th_range">页码范围</th>
+                  <th data-i18n="fmt_th_engine">渲染引擎</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td>PDF</td>
                   <td><code>.pdf</code></td>
-                  <td><span class="badge badge-green">支持</span></td>
-                  <td>内置 PDFium</td>
+                  <td><span class="badge badge-green" data-i18n="fmt_yes">支持</span></td>
+                  <td data-i18n="fmt_pdf_eng">内置 PDFium</td>
                 </tr>
                 <tr>
                   <td>Office</td>
-                  <td><code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.wps</code> 等</td>
-                  <td><span class="badge badge-green">支持</span></td>
-                  <td>本机已安装 Office 套件</td>
+                  <td data-i18n-html="fmt_off_ext"><code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.wps</code> 等</td>
+                  <td><span class="badge badge-green" data-i18n="fmt_yes">支持</span></td>
+                  <td data-i18n="fmt_off_eng">本机已安装 Office 套件</td>
                 </tr>
                 <tr>
-                  <td>图片</td>
+                  <td data-i18n="fmt_img_type">图片</td>
                   <td><code>.jpg</code> <code>.png</code> <code>.bmp</code> <code>.tiff</code> <code>.webp</code></td>
-                  <td><span class="badge badge-muted">单页</span></td>
-                  <td>内置解码 + EXIF 纠偏</td>
+                  <td><span class="badge badge-muted" data-i18n="fmt_single">单页</span></td>
+                  <td data-i18n="fmt_img_eng">内置解码 + EXIF 纠偏</td>
                 </tr>
                 <tr>
-                  <td>文本</td>
+                  <td data-i18n="fmt_txt_type">文本</td>
                   <td><code>.txt</code> <code>.csv</code> <code>.log</code> <code>.md</code></td>
-                  <td><span class="badge badge-green">支持</span></td>
-                  <td>UTF-8 / GBK 自动分页</td>
+                  <td><span class="badge badge-green" data-i18n="fmt_yes">支持</span></td>
+                  <td data-i18n="fmt_txt_eng">UTF-8 / GBK 自动分页</td>
                 </tr>
               </tbody>
             </table>
@@ -260,19 +271,19 @@
         </div>
 
         <div class="panel-box spotlight reveal">
-          <h3>快捷操作</h3>
-          <p class="box-desc">焦点在文件队列时使用以下快捷键。</p>
+          <h3 data-i18n="sc_h3">快捷操作</h3>
+          <p class="box-desc" data-i18n="sc_desc">焦点在文件队列时使用以下快捷键。</p>
           <ul class="shortcut-list">
-            <li><span>粘贴文件 / 复制任务</span><span><kbd>Ctrl + V</kbd> / <kbd>Ctrl + D</kbd></span></li>
-            <li><span>全选 / 取消选择</span><span><kbd>Ctrl + A</kbd> / <kbd>Esc</kbd></span></li>
-            <li><span>撤销队列操作</span><kbd>Ctrl + Z</kbd></li>
-            <li><span>调整队列顺序</span><span><kbd>鼠标拖拽</kbd> / <kbd>Alt + ↑↓</kbd></span></li>
-            <li><span>多选合并拼版 / 批量改参数</span><span><kbd>Ctrl</kbd> / <kbd>Shift</kbd> + 单击</span></li>
-            <li><span>移除选中文件</span><span><kbd>Delete</kbd> / 行内 ×</span></li>
-            <li><span>翻上一张 / 下一张</span><span><kbd>滚轮</kbd> / <kbd>←</kbd> <kbd>→</kbd></span></li>
-            <li><span>高清缩放 / 还原适应</span><span><kbd>Ctrl + 滚轮</kbd> / <kbd>双击</kbd></span></li>
-            <li><span>放大后平移查看细节</span><span><kbd>左键拖拽画布</kbd></span></li>
-            <li><span>用系统默认程序打开原文件</span><span><kbd>双击列表项</kbd></span></li>
+            <li><span data-i18n="sc_paste">粘贴文件 / 复制任务</span><span><kbd>Ctrl + V</kbd> / <kbd>Ctrl + D</kbd></span></li>
+            <li><span data-i18n="sc_select">全选 / 取消选择</span><span><kbd>Ctrl + A</kbd> / <kbd>Esc</kbd></span></li>
+            <li><span data-i18n="sc_undo">撤销队列操作</span><kbd>Ctrl + Z</kbd></li>
+            <li><span data-i18n="sc_1">调整队列顺序</span><span data-i18n-html="sc_1k"><kbd>鼠标拖拽</kbd> / <kbd>Alt + ↑↓</kbd></span></li>
+            <li><span data-i18n="sc_2">多选合并拼版 / 批量改参数</span><span data-i18n-html="sc_2k"><kbd>Ctrl</kbd> / <kbd>Shift</kbd> + 单击</span></li>
+            <li><span data-i18n="sc_3">移除选中文件</span><span data-i18n-html="sc_3k"><kbd>Delete</kbd> / 行内 ×</span></li>
+            <li><span data-i18n="sc_4">翻上一张 / 下一张</span><span data-i18n-html="sc_4k"><kbd>滚轮</kbd> / <kbd>←</kbd> <kbd>→</kbd></span></li>
+            <li><span data-i18n="sc_5">高清缩放 / 还原适应</span><span data-i18n-html="sc_5k"><kbd>Ctrl + 滚轮</kbd> / <kbd>双击</kbd></span></li>
+            <li><span data-i18n="sc_6">放大后平移查看细节</span><span data-i18n-html="sc_6k"><kbd>左键拖拽画布</kbd></span></li>
+            <li><span data-i18n="sc_7">用系统默认程序打开原文件</span><span data-i18n-html="sc_7k"><kbd>双击列表项</kbd></span></li>
           </ul>
         </div>
       </div>
@@ -283,40 +294,40 @@
       <div class="container">
         <div class="section-head reveal">
           <span class="eyebrow">GET STARTED</span>
-          <h2>下载安装</h2>
-          <p id="download-subtitle"><strong id="latest-tag">GitHub 稳定版</strong> · Windows x64 · MIT 开源许可。Office 文档转换需要本机安装 Microsoft Office、WPS 或 LibreOffice。</p>
+          <h2 data-i18n="dl_h2">下载安装</h2>
+          <p id="download-subtitle" data-i18n-html="dl_sub">当前最新稳定版 <strong id="latest-tag">v0.4.0</strong> · 免费开源（MIT License），提供标准安装版与绿色便携版。</p>
         </div>
 
         <div class="download-grid">
           <div class="download-card is-featured spotlight reveal">
             <div class="dl-meta">
               <span class="dl-platform">Windows 10 / 11 (x64)</span>
-              <span class="dl-format">NSIS 安装程序 (.exe)</span>
+              <span class="dl-format" data-i18n="dl_setup_fmt">NSIS 安装程序 (.exe)</span>
             </div>
-            <h3>Windows 标准安装版（推荐）</h3>
-            <p>默认安装到 <code>C:\Program Files\CCBatchPrint</code>，安装向导支持自主勾选「资源管理器右键菜单（含 Win11 一级菜单与发送到）」，卸载自动清理所有注册项。</p>
+            <h3 data-i18n="dl_setup_h3">Windows 标准安装版（推荐）</h3>
+            <p data-i18n-html="dl_setup_p">默认安装到 <code>C:\Program Files\CCBatchPrint</code>，安装向导支持自主勾选「资源管理器右键菜单（含 Win11 一级菜单与发送到）」，卸载自动清理所有注册项。</p>
             <div class="dl-actions">
-              <a id="dl-win-setup" class="btn-primary btn-glow" href="https://github.com/CGodX/CCBatchPrint/releases/latest" target="_blank" rel="noopener">下载安装程序 (.exe)</a>
-              <a class="btn-secondary" href="https://github.com/CGodX/CCBatchPrint/releases" target="_blank" rel="noopener">全部版本</a>
+              <a id="dl-win-setup" class="btn-primary btn-glow" href="https://github.com/CGodX/CCBatchPrint/releases/latest" target="_blank" rel="noopener" data-i18n="dl_setup_btn">下载安装程序 (.exe)</a>
+              <a class="btn-secondary" href="https://github.com/CGodX/CCBatchPrint/releases" target="_blank" rel="noopener" data-i18n="dl_all_btn">全部版本</a>
             </div>
           </div>
 
           <div class="download-card spotlight reveal">
             <div class="dl-meta">
               <span class="dl-platform">Windows 10 / 11 (x64)</span>
-              <span class="dl-format">绿色便携压缩包 (.zip)</span>
+              <span class="dl-format" data-i18n="dl_zip_fmt">绿色便携压缩包 (.zip)</span>
             </div>
-            <h3>Windows 绿色便携版</h3>
-            <p>免安装解压即用（内置 PDFium 与右键扩展），进入软件后点右上角按钮随时一键开关右键菜单，适合 U 盘随身携带或临时使用。</p>
+            <h3 data-i18n="dl_zip_h3">Windows 绿色便携版</h3>
+            <p data-i18n="dl_zip_p">免安装解压即用（内置 PDFium 与右键扩展），进入软件后点右上角按钮随时一键开关右键菜单，适合 U 盘随身携带或临时使用。</p>
             <div class="dl-actions">
-              <a id="dl-win-zip" class="btn-secondary" href="https://github.com/CGodX/CCBatchPrint/releases/latest" target="_blank" rel="noopener">下载绿色版 (.zip)</a>
-              <a class="btn-ghost" href="https://github.com/CGodX/CCBatchPrint" target="_blank" rel="noopener">查看源码 →</a>
+              <a id="dl-win-zip" class="btn-secondary" href="https://github.com/CGodX/CCBatchPrint/releases/latest" target="_blank" rel="noopener" data-i18n="dl_zip_btn">下载绿色版 (.zip)</a>
+              <a class="btn-ghost" href="https://github.com/CGodX/CCBatchPrint" target="_blank" rel="noopener" data-i18n="dl_src_btn">查看源码 →</a>
             </div>
           </div>
         </div>
 
         <div class="source-build reveal">
-          <span>从源码构建：</span>
+          <span data-i18n="dl_build_lbl">从源码构建：</span>
           <code>git clone https://github.com/CGodX/CCBatchPrint.git && cd CCBatchPrint && powershell -File scripts/build-release.ps1</code>
         </div>
       </div>
@@ -327,26 +338,36 @@
       <div class="container">
         <div class="section-head reveal">
           <span class="eyebrow">CHANGELOG</span>
-          <h2>更新记录</h2>
-          <p>旧版本可从本页下载新版。自 v0.3.0 起，程序会在启动时检查更新，确认后才会安装。</p>
+          <h2 data-i18n="cl_h2">更新记录</h2>
+          <p data-i18n="cl_desc">旧版本可从本页下载新版。自 v0.3.0 起，程序会在启动时检查更新，确认后才会安装。</p>
         </div>
 
         <div class="changelog-list">
           <article class="release-item is-latest reveal">
+            <div class="release-meta"><span class="release-tag">v0.4.0</span><span class="release-date">2026-12</span></div>
+            <div class="release-body">
+              <h3 data-i18n="cl_40_h3">全套 8 语言国际化（简体中文 / EN / 繁體 / 日本語 / 한국어 / ES / DE / FR）</h3>
+              <ul>
+                <li data-i18n="cl_40_1">应用、官网与右键菜单均默认跟随系统语言（未知语言自动回退英文），顶部栏支持免重启即时切换。</li>
+                <li data-i18n="cl_40_2">NSIS 安装向导支持 8 语言自动匹配，README 默认简体中文并提供 8 语互跳导航。</li>
+              </ul>
+            </div>
+          </article>
+          <article class="release-item reveal">
             <div class="release-meta"><span class="release-tag">v0.3.1</span><span class="release-date">2026-12</span></div>
             <div class="release-body">
-              <h3>升级和重装时沿用原安装目录</h3>
-              <p>安装向导优先读取上次的安装路径，找不到时再查询 Windows 卸载记录。你仍可手动更改目录，或通过 <code>/D=</code> 指定路径。</p>
+              <h3 data-i18n="cl_31_h3">升级和重装时沿用原安装目录</h3>
+              <p data-i18n-html="cl_31_p">安装向导优先读取上次的安装路径，找不到时再查询 Windows 卸载记录。你仍可手动更改目录，或通过 <code>/D=</code> 指定路径。</p>
             </div>
           </article>
           <article class="release-item reveal">
             <div class="release-meta"><span class="release-tag">v0.3.0</span><span class="release-date">2026-12</span></div>
             <div class="release-body">
-              <h3>文件拖放、页码快捷选择与自动检查更新</h3>
+              <h3 data-i18n="cl_30_h3">文件拖放、页码快捷选择与自动检查更新</h3>
               <ul>
-                <li>支持从聊天工具或资源管理器拖入与粘贴文件，新增队列撤销、复制和恢复。</li>
-                <li>一键选择奇偶页，清空恢复全部页。优化大图切换、行内删除和取消拼版。</li>
-                <li>新增打印前确认、失败项重试与选中导出。升级时保存队列，绿色版启动异常时尝试回滚。</li>
+                <li data-i18n="cl_30_1">支持从聊天工具或资源管理器拖入与粘贴文件，新增队列撤销、复制和恢复。</li>
+                <li data-i18n="cl_30_2">一键选择奇偶页，清空恢复全部页。优化大图切换、行内删除和取消拼版。</li>
+                <li data-i18n="cl_30_3">新增打印前确认、失败项重试与选中导出。升级时保存队列，绿色版启动异常时尝试回滚。</li>
               </ul>
             </div>
           </article>
@@ -356,12 +377,12 @@
               <span class="release-date">2026-12</span>
             </div>
             <div class="release-body">
-              <h3>智能拼版推荐、预览底栏统一与安装包右键可选项</h3>
+              <h3 data-i18n="cl_21_h3">智能拼版推荐、预览底栏统一与安装包右键可选项</h3>
               <ul>
-                <li><strong>智能拼版推荐</strong>：多选合并拼版时按总页数自动选择 2 / 4 / 6 / 9 合 1（选 4 张自动 4 合 1，不再固定 2 合 1）。</li>
-                <li><strong>预览底栏 UI 统一</strong>：上一张、紧凑页码跳转胶囊、下一张、缩放控件全部统一为 28px 等高与一致圆角边框。</li>
-                <li><strong>Windows 安装程序增强</strong>：NSIS 安装向导新增「资源管理器右键菜单」勾选组件，并修复 CI 自动发布产出 <code>-setup.exe</code> 安装包。</li>
-                <li><strong>全新 WebGL 旗舰官网</strong>：上线实时 GLSL 流体极光着色器背景、3D 视差窗口与在线智能拼版演示。</li>
+                <li data-i18n-html="cl_21_1"><strong>智能拼版推荐</strong>：多选合并拼版时按总页数自动选择 2 / 4 / 6 / 9 合 1（选 4 张自动 4 合 1，不再固定 2 合 1）。</li>
+                <li data-i18n-html="cl_21_2"><strong>预览底栏 UI 统一</strong>：上一张、紧凑页码跳转胶囊、下一张、缩放控件全部统一为 28px 等高与一致圆角边框。</li>
+                <li data-i18n-html="cl_21_3"><strong>Windows 安装程序增强</strong>：NSIS 安装向导新增「资源管理器右键菜单」勾选组件，并修复 CI 自动发布产出 <code>-setup.exe</code> 安装包。</li>
+                <li data-i18n-html="cl_21_4"><strong>全新 WebGL 旗舰官网</strong>：上线实时 GLSL 流体极光着色器背景、3D 视差窗口与在线智能拼版演示。</li>
               </ul>
             </div>
           </article>
@@ -372,12 +393,12 @@
               <span class="release-date">2026-12</span>
             </div>
             <div class="release-body">
-              <h3>自由分组拼版、Office 支持、多页缩放预览与 Win11 一级右键菜单</h3>
+              <h3 data-i18n="cl_20_h3">自由分组拼版、Office 支持、多页缩放预览与 Win11 一级右键菜单</h3>
               <ul>
-                <li>支持任意多选文件「合并拼版」与「取消拼版」，支持鼠标拖拽排序与多字段升降序。</li>
-                <li>支持 Word / Excel / PPT 后台自动转 PDF 并本地缓存；支持页码范围与内置矢量合并导出 PDF。</li>
-                <li>新增页码直跳、适应模式滚轮翻页、<code>Ctrl + 滚轮</code> 高清缩放与拖拽平移。</li>
-                <li>新增 Rust COM 扩展（IExplorerCommand + 稀疏包）原生接入 Win11 一级右键菜单，配套全套 Fluent 图标。</li>
+                <li data-i18n-html="cl_20_1">支持任意多选文件「合并拼版」与「取消拼版」，支持鼠标拖拽排序与多字段升降序。</li>
+                <li data-i18n-html="cl_20_2">支持 Word / Excel / PPT 后台自动转 PDF 并本地缓存；支持页码范围与内置矢量合并导出 PDF。</li>
+                <li data-i18n-html="cl_20_3">新增页码直跳、适应模式滚轮翻页、<code>Ctrl + 滚轮</code> 高清缩放与拖拽平移。</li>
+                <li data-i18n-html="cl_20_4">新增 Rust COM 扩展（IExplorerCommand + 稀疏包）原生接入 Win11 一级右键菜单，配套全套 Fluent 图标。</li>
               </ul>
             </div>
           </article>
@@ -390,22 +411,23 @@
     <div class="container footer-inner">
       <div class="footer-brand">
         <img src="./assets/logo.svg" alt="CCBatchPrint" width="20" height="20" />
-        <span>CCBatchPrint · Windows 原生批量打印工具</span>
+        <span data-i18n="footer_brand">CCBatchPrint · Windows 原生批量打印工具</span>
       </div>
       <div class="footer-links">
         <a href="https://github.com/CGodX/CCBatchPrint" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/CGodX/CCBatchPrint/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/CGodX/CCBatchPrint/issues" target="_blank" rel="noopener">问题反馈</a>
+        <a href="https://github.com/CGodX/CCBatchPrint/issues" target="_blank" rel="noopener" data-i18n="footer_issues">问题反馈</a>
       </div>
     </div>
   </footer>
 
   <!-- Lightbox -->
   <div class="lightbox" role="dialog" aria-modal="true" aria-label="工作台截图" id="lightbox" aria-hidden="true">
-    <button class="lightbox-close" id="lightbox-close" type="button" aria-label="关闭大图">✕</button>
-    <img id="lightbox-img" src="./assets/main.png" alt="高清界面大图" />
+    <button class="lightbox-close" id="lightbox-close" type="button" aria-label="关闭大图" data-i18n-aria="lb_close">✕</button>
+    <img id="lightbox-img" src="./assets/main.png" alt="高清界面大图" data-i18n-alt="alt_lightbox" />
   </div>
 
+  <script src="./i18n.js"></script>
   <script src="./webgl.js"></script>
   <script src="./app.js"></script>
 </body>

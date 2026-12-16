@@ -81,7 +81,7 @@ pub(super) fn recheck(a: &mut App, ids: &HashSet<u64>, force: bool) -> bool {
             j.modified = modified;
             inspect(a, &a.jobs[i]);
         } else {
-            j.error = Some("找不到源文件或无权读取".into());
+            j.error = Some(t("err_source_unreadable").into());
             j.modified = std::time::UNIX_EPOCH;
             j.size = 0;
         }
@@ -137,7 +137,7 @@ fn restore(ui: &AppWindow, s: Snapshot) {
     });
     load_panel(ui);
     refresh(ui);
-    ui.set_status_text("已恢复队列，请核对文件和打印设置".into());
+    ui.set_status_text(t("status_queue_restored").into());
 }
 
 fn duplicate(ui: &AppWindow) {
@@ -176,7 +176,7 @@ fn duplicate(ui: &AppWindow) {
     });
     load_panel(ui);
     refresh(ui);
-    ui.set_status_text("已复制选中任务（含完整拼版）".into());
+    ui.set_status_text(t("status_duplicated").into());
 }
 
 pub(super) fn location() -> Option<PathBuf> {
@@ -184,7 +184,7 @@ pub(super) fn location() -> Option<PathBuf> {
 }
 pub(super) fn save() -> Result<()> {
     let Some(mut s) = with_app(|a| if a.jobs.is_empty() && !a.claimed { None } else { Some(capture(a)) }) else { return Ok(()) };
-    let dir = location().context("无法定位队列目录")?;
+    let dir = location().context(t("err_queue_dir"))?;
     std::fs::create_dir_all(&dir)?;
     let previous = read();
     let mut files = HashMap::new();
@@ -193,7 +193,7 @@ pub(super) fn save() -> Result<()> {
         if crate::transfer::is_attachment(&e.path) {
             if !files.contains_key(&e.path) {
                 let sub = tempfile::Builder::new().prefix("attachment-").tempdir_in(&dir)?;
-                let path = sub.path().join(e.path.file_name().context("附件名称无效")?);
+                let path = sub.path().join(e.path.file_name().context(t("err_attachment_name"))?);
                 std::fs::copy(&e.path, &path)?;
                 files.insert(e.path.clone(), path);
                 dirs.push(sub);

@@ -33,7 +33,7 @@ fn plan(jobs: &[Job], selected: bool) -> Result<Batch, String> {
         let first = unit[0];
         if unit.iter().any(|j| j.error.is_some() || j.doc_ref().is_none()) {
             for j in unit {
-                b.skipped.push(format!("{} · {}", file_name(&j.path), j.error.as_deref().unwrap_or("同组文件无法处理")));
+                b.skipped.push(format!("{} · {}", file_name(&j.path), j.error.as_deref().unwrap_or(t("output_group_member_err"))));
             }
             continue;
         }
@@ -55,7 +55,7 @@ fn plan(jobs: &[Job], selected: bool) -> Result<Batch, String> {
             ids: unit.iter().map(|j| j.id).collect(),
             name: first
                 .group
-                .map(|g| format!("CCBatchPrint 拼版 {}（{} 个文件）", numbers[&g], unit.len()))
+                .map(|g| tf("spool_group_name", &[("n", &numbers[&g].to_string()), ("count", &unit.len().to_string())]))
                 .unwrap_or_else(|| file_name(&first.path)),
             items: unit.iter().filter_map(|j| plan_item(j)).collect(),
             settings: s,
@@ -65,7 +65,7 @@ fn plan(jobs: &[Job], selected: bool) -> Result<Batch, String> {
 }
 
 fn confirm(text: String) -> bool {
-    rfd::MessageDialog::new().set_title("确认输出").set_description(text).set_buttons(rfd::MessageButtons::YesNo).show()
+    rfd::MessageDialog::new().set_title(t("dlg_confirm_output")).set_description(text).set_buttons(rfd::MessageButtons::YesNo).show()
         == rfd::MessageDialogResult::Yes
 }
 
@@ -87,18 +87,18 @@ pub(super) fn submit(ui: &AppWindow, selected: bool, action: Action) {
     });
     if changed {
         refresh(ui);
-        ui.set_status_text("源文件有变化，已重新读取，请核对预览后再提交".into());
+        ui.set_status_text(t("status_source_changed").into());
         return;
     }
     if pending {
         ui.set_waiting(true);
-        ui.set_status_text("正在等待文档转换和页数检查，完成后继续…".into());
+        ui.set_status_text(t("status_waiting_ready").into());
         return;
     }
     let b = match with_app(|a| Some(plan(&a.jobs, selected))).unwrap() {
         Ok(b) => b,
         Err(e) => {
-            ui.set_status_text(format!("页码无效，已停止输出。{e}").into());
+            ui.set_status_text(tf("status_invalid_page_range", &[("err", &e)]).into());
             return;
         }
     };
@@ -106,37 +106,40 @@ pub(super) fn submit(ui: &AppWindow, selected: bool, action: Action) {
     let skipped = b.skipped.len();
     let details = b.skipped.iter().take(10).cloned().collect::<Vec<_>>().join("\n");
     if count == 0 {
-        ui.set_status_text("没有就绪的文件，请检查队列或重试".into());
+        ui.set_status_text(t("status_no_ready_files").into());
         if skipped > 0 {
-            rfd::MessageDialog::new().set_title("无法输出").set_description(details).show();
+            rfd::MessageDialog::new().set_title(t("dlg_cannot_output")).set_description(details).show();
         }
         return;
     }
     let printer = with_app(|a| a.printers.get(ui.get_printer_index() as usize).cloned());
     let print = matches!(action, Action::Print);
     if print && printer.is_none() {
-        ui.set_status_text("请先选择打印机".into());
+        ui.set_status_text(t("status_select_printer").into());
         return;
     }
     if skipped > 0 || b.extra > 0 || print && (count >= 10 || b.sheets >= 10 || b.copies >= 10) {
-        let mut msg = format!("{count} 个文件，共 {} 个原始页面。", b.pages);
+        let mut msg = tf("confirm_pages_summary", &[("files", &count.to_string()), ("pages", &b.pages.to_string())]);
         if print {
-            msg += &format!(
-                "\n{} · {} 个任务合计 {} 份，预计用纸 {} 张（按所选单双面估算）。",
-                printer.as_deref().unwrap(),
-                b.groups.len(),
-                b.copies,
-                b.sheets
+            msg += &tf(
+                "confirm_print_plan",
+                &[
+                    ("printer", printer.as_deref().unwrap()),
+                    ("jobs", &b.groups.len().to_string()),
+                    ("copies", &b.copies.to_string()),
+                    ("sheets", &b.sheets.to_string()),
+                ],
             );
         }
         if b.extra > 0 {
-            msg += &format!("\n按完整拼版输出，包含同组未选中的 {} 个文件。", b.extra);
+            msg += &tf("confirm_extra_group", &[("extra", &b.extra.to_string())]);
         }
         if skipped > 0 {
-            msg += &format!("\n将跳过以下文件及关联拼版，共 {skipped} 个（最多列出 10 个）\n{details}");
+            msg += &tf("confirm_skipped_list", &[("skipped", &skipped.to_string()), ("details", &details)]);
         }
-        if !confirm(format!("{msg}\n是否继续{}？", if print { "打印" } else { "导出" })) {
-            ui.set_status_text("已取消输出".into());
+        let prompt_key = if print { "confirm_continue_print" } else { "confirm_continue_export" };
+        if !confirm(tf(prompt_key, &[("msg", &msg)])) {
+            ui.set_status_text(t("status_output_cancelled").into());
             return;
         }
     }
@@ -147,7 +150,7 @@ pub(super) fn submit(ui: &AppWindow, selected: bool, action: Action) {
             let cancel = Arc::new(AtomicBool::new(false));
             ui.set_printing(true);
             ui.set_progress(0.);
-            ui.set_status_text(format!("正在发送 {count} 个文件到 {printer}…").into());
+            ui.set_status_text(tf("status_sending_print", &[("count", &count.to_string()), ("printer", &printer)]).into());
             with_app(|a| {
                 let ids: HashSet<_> = groups.iter().flat_map(|g| g.ids.iter().copied()).collect();
                 for j in &mut a.jobs {
@@ -161,12 +164,12 @@ pub(super) fn submit(ui: &AppWindow, selected: bool, action: Action) {
         }
         Action::Export(preserve) => {
             let Some(path) = rfd::FileDialog::new()
-                .set_title("导出为 PDF")
+                .set_title(t("dlg_export_pdf"))
                 .add_filter("PDF", &["pdf"])
-                .set_file_name("合并打印.pdf")
+                .set_file_name(t("dlg_export_default_name"))
                 .save_file()
             else {
-                ui.set_status_text("已取消导出".into());
+                ui.set_status_text(t("status_export_cancelled").into());
                 return;
             };
             if let Ok(dest) = path.canonicalize()
@@ -177,11 +180,11 @@ pub(super) fn submit(ui: &AppWindow, selected: bool, action: Action) {
                     })
                 })
             {
-                ui.set_status_text("不能覆盖队列中的源文件，请另选保存位置".into());
+                ui.set_status_text(t("status_cannot_overwrite_source").into());
                 return;
             }
             ui.set_exporting(true);
-            ui.set_status_text(format!("正在导出 {count} 个文件…").into());
+            ui.set_status_text(tf("status_exporting", &[("count", &count.to_string())]).into());
             with_app(|a| a.worker.send(Request::Export { groups, path, printer, preserve }));
         }
     }
@@ -193,14 +196,14 @@ pub(super) fn cancel(ui: &AppWindow) {
     if ui.get_waiting() {
         with_app(|a| a.waiting = None);
         ui.set_waiting(false);
-        ui.set_status_text("已取消等待，未提交任务".into());
+        ui.set_status_text(t("status_cancel_wait").into());
     } else {
         with_app(|a| {
             if let Some(c) = &a.cancel {
                 c.store(true, Ordering::Relaxed)
             }
         });
-        ui.set_status_text("正在取消剩余任务，已提交的任务请在系统打印队列中管理".into());
+        ui.set_status_text(t("status_cancelling_print").into());
     }
 }
 
@@ -217,7 +220,7 @@ pub(super) fn retry(ui: &AppWindow) {
     });
     load_panel(ui);
     refresh(ui);
-    ui.set_status_text("已重新检查并选中失败项，核对后可打印选中项或导出".into());
+    ui.set_status_text(t("status_retry_selected").into());
 }
 
 #[cfg(test)]

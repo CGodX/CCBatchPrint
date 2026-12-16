@@ -5,6 +5,7 @@
 //! - **经典右键菜单**（Win10 / Win11「显示更多选项」）：注册表 verb
 //! - **「发送到」**：一次把所有选中项交给同一个进程
 
+use crate::i18n::{self, Lang, t, tf};
 use crate::model::FileKind;
 use anyhow::{Result, anyhow, bail};
 use std::os::windows::process::CommandExt;
@@ -13,7 +14,6 @@ use winreg::RegKey;
 use winreg::enums::HKEY_CURRENT_USER;
 
 const VERB: &str = "CCBatchPrint";
-const SENDTO_NAME: &str = "CCBatchPrint 批量打印.lnk";
 const PACKAGE_NAME: &str = "CCBatchPrint.ShellExtension";
 const PACKAGE_FILE: &str = "CCBatchPrint.ShellExtension.msix";
 const SHELL_DLL: &str = "ccbatchprint_shell.dll";
@@ -28,12 +28,14 @@ fn classes() -> Result<RegKey> {
 }
 
 fn verb_keys() -> Vec<(String, &'static str, &'static str)> {
+    let title = t("shell_menu_title");
+    let bg_title = t("shell_menu_folder_bg");
     let mut v: Vec<(String, &str, &str)> = FileKind::EXTENSIONS
         .iter()
-        .map(|e| (format!("SystemFileAssociations\\.{e}\\shell\\{VERB}"), "用 CCBatchPrint 批量打印", "%1"))
+        .map(|e| (format!("SystemFileAssociations\\.{e}\\shell\\{VERB}"), title, "%1"))
         .collect();
-    v.push((format!("Directory\\shell\\{VERB}"), "用 CCBatchPrint 批量打印", "%1"));
-    v.push((format!("Directory\\Background\\shell\\{VERB}"), "用 CCBatchPrint 批量打印此文件夹", "%V"));
+    v.push((format!("Directory\\shell\\{VERB}"), title, "%1"));
+    v.push((format!("Directory\\Background\\shell\\{VERB}"), bg_title, "%V"));
     v
 }
 
@@ -45,6 +47,29 @@ pub struct InstallReport {
 pub fn install() -> Result<InstallReport> {
     let exe = exe()?;
     let exe_s = exe.to_string_lossy().into_owned();
+    write_classic_verbs(&exe_s)?;
+    remove_all_sendto_links();
+    create_sendto_link(&exe_s)?;
+
+    let modern_menu = if is_windows_11() {
+        install_package(&exe).map_err(|e| format!("{e:#}"))
+    } else {
+        Err(t("shell_win11_only").into())
+    };
+    Ok(InstallReport { modern_menu })
+}
+
+/// 切换语言后仅刷新经典右键菜单文案与「发送到」快捷方式（Win11 稀疏包 DLL 会动态读取语言）
+pub fn refresh_labels() -> Result<()> {
+    let exe = exe()?;
+    let exe_s = exe.to_string_lossy().into_owned();
+    write_classic_verbs(&exe_s)?;
+    remove_all_sendto_links();
+    create_sendto_link(&exe_s)?;
+    Ok(())
+}
+
+fn write_classic_verbs(exe_s: &str) -> Result<()> {
     let root = classes()?;
     for (key, label, arg) in verb_keys() {
         let (k, _) = root.create_subkey(&key)?;
@@ -55,10 +80,7 @@ pub fn install() -> Result<InstallReport> {
         let (cmd, _) = k.create_subkey("command")?;
         cmd.set_value("", &format!("\"{exe_s}\" \"{arg}\""))?;
     }
-    create_sendto_link(&exe_s)?;
-
-    let modern_menu = if is_windows_11() { install_package(&exe).map_err(|e| format!("{e:#}")) } else { Err("仅 Windows 11 支持".into()) };
-    Ok(InstallReport { modern_menu })
+    Ok(())
 }
 
 pub fn uninstall() -> Result<()> {
@@ -66,9 +88,7 @@ pub fn uninstall() -> Result<()> {
     for (key, _, _) in verb_keys() {
         let _ = root.delete_subkey_all(&key);
     }
-    if let Some(p) = sendto_path() {
-        let _ = std::fs::remove_file(p);
-    }
+    remove_all_sendto_links();
     if is_windows_11() {
         let _ = powershell(&format!("Get-AppxPackage -Name '{PACKAGE_NAME}' | Remove-AppxPackage"));
     }
@@ -124,17 +144,17 @@ fn powershell(script: &str) -> Result<String> {
         Ok(text(&out.stdout))
     } else {
         let err = text(&out.stderr);
-        let first = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("未知错误").to_string();
+        let first = err.lines().find(|l| !l.trim().is_empty()).unwrap_or(t("shell_unknown_err")).to_string();
         bail!("{first}")
     }
 }
 
 fn install_package(exe: &Path) -> Result<()> {
-    let dir = exe.parent().ok_or_else(|| anyhow!("无法确定程序目录"))?;
+    let dir = exe.parent().ok_or_else(|| anyhow!("{}", t("shell_no_exe_dir")))?;
     if !dir.join(SHELL_DLL).exists() {
-        bail!("缺少 {SHELL_DLL}");
+        bail!("{}", tf("shell_missing_file", &[("file", SHELL_DLL)]));
     }
-    let msix = find_package(dir).ok_or_else(|| anyhow!("缺少 {PACKAGE_FILE}"))?;
+    let msix = find_package(dir).ok_or_else(|| anyhow!("{}", tf("shell_missing_file", &[("file", PACKAGE_FILE)])))?;
     // 先移除旧注册（程序目录可能已移动），再以当前目录作为外部位置重新注册
     powershell(&format!(
         "Get-AppxPackage -Name '{PACKAGE_NAME}' | Remove-AppxPackage; \
@@ -147,15 +167,27 @@ fn install_package(exe: &Path) -> Result<()> {
 
 // ───────────────────────── 发送到 ─────────────────────────
 
-fn sendto_path() -> Option<PathBuf> {
+fn sendto_dir() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(appdata).join("Microsoft\\Windows\\SendTo").join(SENDTO_NAME))
+    Some(PathBuf::from(appdata).join("Microsoft\\Windows\\SendTo"))
+}
+
+fn sendto_path() -> Option<PathBuf> {
+    Some(sendto_dir()?.join(t("shell_sendto_name")))
+}
+
+fn remove_all_sendto_links() {
+    let Some(dir) = sendto_dir() else { return };
+    for lang in Lang::ALL {
+        let _ = std::fs::remove_file(dir.join(i18n::t_for(*lang, "shell_sendto_name")));
+    }
 }
 
 /// 在独立线程里初始化 COM 并创建 .lnk（避免与 UI 线程的 COM 模式冲突）
 fn create_sendto_link(exe: &str) -> Result<()> {
-    let lnk = sendto_path().ok_or_else(|| anyhow!("找不到 SendTo 目录"))?;
+    let lnk = sendto_path().ok_or_else(|| anyhow!("{}", t("shell_no_sendto")))?;
     let exe = exe.to_string();
+    let desc = t("shell_menu_title").to_string();
     std::thread::spawn(move || -> Result<()> {
         use windows::Win32::System::Com::*;
         use windows::Win32::UI::Shell::*;
@@ -164,7 +196,7 @@ fn create_sendto_link(exe: &str) -> Result<()> {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             link.SetPath(&HSTRING::from(exe.as_str()))?;
-            link.SetDescription(&HSTRING::from("用 CCBatchPrint 批量打印"))?;
+            link.SetDescription(&HSTRING::from(desc.as_str()))?;
             link.SetIconLocation(&HSTRING::from(exe.as_str()), 0)?;
             let pf: IPersistFile = link.cast()?;
             pf.Save(&HSTRING::from(lnk.to_string_lossy().as_ref()), true)?;
@@ -173,5 +205,5 @@ fn create_sendto_link(exe: &str) -> Result<()> {
         Ok(())
     })
     .join()
-    .map_err(|_| anyhow!("创建快捷方式线程崩溃"))?
+    .map_err(|_| anyhow!("{}", t("shell_shortcut_panic")))?
 }

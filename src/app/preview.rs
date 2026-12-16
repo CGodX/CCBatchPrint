@@ -96,10 +96,10 @@ pub(super) fn request_preview(ui: &AppWindow) {
         let (items, settings) = if let Some(gid) = job.group {
             let items: Vec<PlanItem> = a.jobs.iter().filter(|j| j.group == Some(gid)).filter_map(plan_item).collect();
             if let Some(e) = a.jobs.iter().filter(|j| j.group == Some(gid)).find_map(|j| j.error.as_ref()) {
-                return Some(format!("拼版文件无法读取：{e}"));
+                return Some(tf("preview_group_file_err", &[("err", e)]));
             }
             if items.len() != a.jobs.iter().filter(|j| j.group == Some(gid)).count() {
-                return Some("等待拼版组内文件就绪…".to_string());
+                return Some(t("preview_waiting_group").to_string());
             }
             (items, job.settings)
         } else {
@@ -107,8 +107,8 @@ pub(super) fn request_preview(ui: &AppWindow) {
                 Some(it) => (vec![it], job.settings),
                 None => {
                     return Some(match &job.error {
-                        Some(e) => format!("无法预览：{e}"),
-                        None => "正在转换 Office 文档…".to_string(),
+                        Some(e) => tf("preview_error", &[("err", e)]),
+                        None => t("preview_converting_office").to_string(),
                     });
                 }
             }
@@ -126,7 +126,7 @@ pub(super) fn request_preview(ui: &AppWindow) {
         ui.set_preview_info("".into());
         ui.set_preview_warning("".into());
         ui.set_preview_message(if msg.is_empty() {
-            "从聊天工具或资源管理器拖入文件，或按 Ctrl+V 粘贴".into()
+            t("preview_drop_hint").into()
         } else {
             msg.into()
         });
