@@ -1,0 +1,132 @@
+//! 图像在 EXIF 方向校正后按从左到右的顺序拆页。每列使用半开区间，保留全部像素。
+use anyhow::{Result, ensure};
+use image::{DynamicImage, GenericImageView};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Column {
+    pub total: u32,
+    pub index: usize,
+    pub x: u32,
+    pub width: u32,
+}
+
+pub fn split(img: &DynamicImage, count: u8) -> Result<Vec<Column>> {
+    let (w, h) = img.dimensions();
+    ensure!((2..=4).contains(&count) && w >= count as u32, "图片宽度不足，无法分栏");
+    let n = count as u32;
+    let target = w / n;
+    let mut from = 0;
+    let mut columns = Vec::with_capacity(count as usize);
+    for i in 1..n {
+        let center = (w as u64 * i as u64 / n as u64) as u32;
+        let cut = gutter(img, center, target, h);
+        columns.push(Column { total: w, index: columns.len(), x: from, width: cut - from });
+        from = cut;
+    }
+    columns.push(Column { total: w, index: columns.len(), x: from, width: w - from });
+    Ok(columns)
+}
+
+// 在等分线附近寻找连续的留白，忽略页边框、少量扫描噪点和页脚。
+// 无明显栏间空隙时按等宽拆分，避免在照片或深色背景中任意偏移。
+fn gutter(img: &DynamicImage, center: u32, target: u32, h: u32) -> u32 {
+    let radius = target / 5;
+    let left = center - radius;
+    let right = center + radius;
+    let margin = h / 32;
+    let rows = margin..h - margin;
+    let step = (h / 1200).max(1) as usize;
+    let tolerance = (rows.len() / step) / 200;
+    let mut start = left;
+    let mut best = (0, center);
+    for x in left..=right {
+        let clear = x < right
+            && rows
+                .clone()
+                .step_by(step)
+                .filter(|&y| {
+                    let [r, g, b, a] = img.get_pixel(x, y).0;
+                    a > 64 && r.min(g).min(b) < 220
+                })
+                .take(tolerance + 1)
+                .count()
+                <= tolerance;
+        if clear {
+            continue;
+        }
+        let width = x - start;
+        if width >= (target / 100).max(3) && start > left && x < right {
+            let mid = start + width / 2;
+            let score = (width.min(target / 12) * 8).saturating_sub(mid.abs_diff(center));
+            if score > best.0 {
+                best = (score, mid);
+            }
+        }
+        start = x + 1;
+    }
+    best.1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgba, RgbaImage};
+
+    #[test]
+    fn follows_offset_gutters_without_losing_pixels() {
+        let img = DynamicImage::ImageRgba8(RgbaImage::from_fn(1158, 100, |x, _| {
+            if (409..441).contains(&x) || (780..794).contains(&x) { Rgba([255; 4]) } else { Rgba([0, 0, 0, 255]) }
+        }));
+        assert_eq!(
+            split(&img, 3).unwrap(),
+            [
+                Column { total: 1158, index: 0, x: 0, width: 425 },
+                Column { total: 1158, index: 1, x: 425, width: 362 },
+                Column { total: 1158, index: 2, x: 787, width: 371 }
+            ]
+        );
+    }
+
+    #[test]
+    fn uniform_background_uses_equal_width_and_keeps_remainder() {
+        let img = DynamicImage::new_rgb8(101, 25);
+        let parts = split(&img, 3).unwrap();
+        assert_eq!(parts.iter().map(|c| c.width).collect::<Vec<_>>(), [33, 34, 34]);
+        assert!(split(&DynamicImage::new_rgb8(2, 7), 3).is_err());
+    }
+}
+
+// Key 0 is the document default. One-based page overrides take precedence.
+// Positions are stored in ten-thousandths of the original page width.
+pub type Cuts = std::collections::BTreeMap<usize, Vec<u32>>;
+pub fn manual(cuts: &Cuts, page: usize, count: u8, w: u32) -> Option<Vec<Column>> {
+    let lines = cuts.get(&(page + 1)).or_else(|| cuts.get(&0))?;
+    if lines.len() + 1 != count as usize || lines.is_empty() {
+        return None;
+    }
+    let mut from = 0;
+    let mut parts = Vec::new();
+    for &v in lines.iter().chain([10000].iter()) {
+        if v > 10000 {
+            return None;
+        }
+        let to = ((v as u64 * w as u64 + 5000) / 10000) as u32;
+        if to <= from {
+            return None;
+        }
+        parts.push(Column { total: w, index: parts.len(), x: from, width: to - from });
+        from = to;
+    }
+    Some(parts)
+}
+pub fn lines(parts: &[Column]) -> Vec<u32> {
+    parts.iter().skip(1).map(|c| ((c.x as u64 * 10000 + c.total as u64 / 2) / c.total as u64) as u32).collect()
+}
+#[test]
+fn page_override_wins_and_invalid_cuts_fall_back() {
+    let mut cuts = Cuts::from([(0, vec![3200, 6700]), (2, vec![4000, 7000])]);
+    assert_eq!(manual(&cuts, 0, 3, 100).unwrap()[0].width, 32);
+    assert_eq!(manual(&cuts, 1, 3, 200).unwrap()[0].width, 80);
+    cuts.insert(2, vec![7200, 7000]);
+    assert!(manual(&cuts, 1, 3, 100).is_none());
+}

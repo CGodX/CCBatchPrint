@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod columns;
 mod config;
 mod devcli;
 mod export;

@@ -18,6 +18,7 @@ pub struct SrcPage {
     pub item: usize,
     /// 该项内的页索引
     pub page: usize,
+    pub column: Option<crate::columns::Column>,
     /// 页面物理尺寸（英寸）
     pub size_in: (f64, f64),
 }
@@ -157,7 +158,7 @@ mod tests {
     fn invoices_two_up_on_portrait() {
         // 电子发票约 A5 横版（210×140mm）
         let inv = (210.0 / 25.4, 140.0 / 25.4);
-        let pages: Vec<SrcPage> = (0..3).map(|i| SrcPage { item: i, page: 0, size_in: inv }).collect();
+        let pages: Vec<SrcPage> = (0..3).map(|i| SrcPage { column: None, item: i, page: 0, size_in: inv }).collect();
         let s = PrintSettings { nup: Nup::Two, ..Default::default() };
         let sheets = plan(&pages, &s, &mut geom);
         assert_eq!(sheets.len(), 2);
@@ -171,7 +172,7 @@ mod tests {
     #[test]
     fn portrait_pages_two_up_go_landscape() {
         let a4 = (8.27, 11.69);
-        let pages: Vec<SrcPage> = (0..2).map(|i| SrcPage { item: 0, page: i, size_in: a4 }).collect();
+        let pages: Vec<SrcPage> = (0..2).map(|i| SrcPage { column: None, item: 0, page: i, size_in: a4 }).collect();
         let s = PrintSettings { nup: Nup::Two, ..Default::default() };
         let sheets = plan(&pages, &s, &mut geom);
         assert_eq!(sheets[0].orient, PageOrient::Landscape);
@@ -182,7 +183,7 @@ mod tests {
     fn rotate_into_cell() {
         // 横版页面强制放进纵向纸张 4 合 1 以外的竖格时应旋转
         let land = (11.69, 8.27);
-        let pages = vec![SrcPage { item: 0, page: 0, size_in: land }; 2];
+        let pages = vec![SrcPage { column: None, item: 0, page: 0, size_in: land }; 2];
         let s = PrintSettings { nup: Nup::Two, orientation: Orientation::Landscape, ..Default::default() };
         let sheets = plan(&pages, &s, &mut geom);
         assert!(sheets[0].cells[0].rotate);
@@ -191,8 +192,8 @@ mod tests {
     #[test]
     fn single_page_auto_orientation() {
         let pages = vec![
-            SrcPage { item: 0, page: 0, size_in: (8.27, 11.69) },
-            SrcPage { item: 0, page: 1, size_in: (11.69, 8.27) },
+            SrcPage { column: None, item: 0, page: 0, size_in: (8.27, 11.69) },
+            SrcPage { column: None, item: 0, page: 1, size_in: (11.69, 8.27) },
         ];
         let sheets = plan(&pages, &PrintSettings::default(), &mut geom);
         assert_eq!(sheets[0].orient, PageOrient::Portrait);

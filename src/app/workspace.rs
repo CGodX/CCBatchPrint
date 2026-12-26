@@ -9,6 +9,10 @@ struct Entry {
     before_group: Option<PrintSettings>,
     group: Option<u32>,
     page_range: String,
+    #[serde(default)]
+    columns: u8,
+    #[serde(default)]
+    cuts: crate::columns::Cuts,
     selected: bool,
 }
 #[derive(Serialize, Deserialize)]
@@ -32,6 +36,8 @@ fn capture(a: &App) -> Snapshot {
                 before_group: j.before_group,
                 group: j.group,
                 page_range: j.page_range.clone(),
+                columns: j.columns,
+                cuts: j.cuts.clone(),
                 selected: j.selected,
             })
             .collect(),
@@ -121,6 +127,8 @@ fn restore(ui: &AppWindow, s: Snapshot) {
                 group: e.group,
                 before_group: e.before_group,
                 page_range: e.page_range,
+                cuts: e.cuts,
+                columns: if kind != FileKind::Text { e.columns.clamp(1, 4) } else { 1 },
                 selected: e.selected,
                 status: JobStatus::Pending,
             };
@@ -261,6 +269,26 @@ pub(super) fn wire(ui: &AppWindow, live: bool) {
 mod tests {
     use super::*;
     #[test]
+    fn image_columns_persist_and_old_entries_use_whole_image() {
+        let entry = Entry {
+            path: "scan.png".into(),
+            settings: PrintSettings::default(),
+            before_group: None,
+            group: None,
+            page_range: "1,3".into(),
+            columns: 3,
+            cuts: crate::columns::Cuts::from([(1, vec![3100, 6900])]),
+            selected: true,
+        };
+        let mut saved = serde_json::to_value(&entry).unwrap();
+        assert_eq!(serde_json::from_value::<Entry>(saved.clone()).unwrap().columns, 3);
+        assert_eq!(serde_json::from_value::<Entry>(saved.clone()).unwrap().cuts, entry.cuts);
+        saved.as_object_mut().unwrap().remove("cuts");
+        saved.as_object_mut().unwrap().remove("columns");
+        assert_eq!(serde_json::from_value::<Entry>(saved).unwrap().columns.clamp(1, 4), 1);
+    }
+
+    #[test]
     fn queue_roundtrip_preserves_original_and_group_settings() {
         let s = Snapshot {
             entries: vec![Entry {
@@ -269,6 +297,8 @@ mod tests {
                 before_group: Some(PrintSettings::default()),
                 group: Some(8),
                 page_range: "奇数页".into(),
+                columns: 1,
+                cuts: Default::default(),
                 selected: true,
             }],
             current: Some(0),

@@ -244,6 +244,8 @@ pub struct Job {
     pub before_group: Option<PrintSettings>,
     /// 页码范围，空 = 全部
     pub page_range: String,
+    pub columns: u8,
+    pub cuts:crate::columns::Cuts,
     pub selected: bool,
     pub status: JobStatus,
     pub modified: std::time::SystemTime,
@@ -251,6 +253,8 @@ pub struct Job {
 }
 
 impl Job {
+    pub fn paged(&self)->bool {self.kind.paged() || self.columns>1}
+
     /// 用于渲染的文档：Office 取转换后的 PDF；尚未就绪返回 None
     pub fn doc_ref(&self) -> Option<(PathBuf, FileKind)> {
         if self.error.is_some() {

@@ -56,7 +56,7 @@ impl PdfWriter {
             let mut canvas = RgbaImage::from_pixel(cw, ch, Rgba([255, 255, 255, 255]));
             for cell in &sheet.cells {
                 let r = cell.rect.scale(cw as f64, ch as f64);
-                let img = doc_of(cell)?.render_cell(cell.src.page, r.w.round().max(1.0) as u32, r.h.round().max(1.0) as u32, cell.rotate)?;
+                let img = doc_of(cell)?.render_cell(&cell.src, r.w.round().max(1.0) as u32, r.h.round().max(1.0) as u32, cell.rotate)?;
                 image::imageops::overlay(&mut canvas, &img, r.x.round() as i64, r.y.round() as i64);
             }
             render::to_grayscale(&mut canvas);
@@ -75,7 +75,7 @@ impl PdfWriter {
             if let Doc::Pdf(src) = doc {
                 let mut src_page = src.pages().get(cell.src.page as PdfPageIndex).map_err(|e| anyhow!("{e}"))?;
                 let unrotated = matches!(src_page.rotation(), Ok(PdfPageRenderRotation::None));
-                if unrotated {
+                if unrotated && cell.src.column.is_none() {
                     let (sw, sh) = (src_page.width().value as f64, src_page.height().value as f64);
                     // objects_mut() 的生命周期与文档一致，才能把 XObject 放入另一个文档
                     let mut obj = src_page.objects_mut().copy_into_x_object_form_object(&mut self.doc).map_err(|e| anyhow!("{e}"))?;
@@ -85,7 +85,7 @@ impl PdfWriter {
                 }
             }
             let k = RASTER_DPI / 72.0;
-            let img = doc.render_cell(cell.src.page, (r.w * k).round().max(1.0) as u32, (r.h * k).round().max(1.0) as u32, cell.rotate)?;
+            let img = doc.render_cell(&cell.src, (r.w * k).round().max(1.0) as u32, (r.h * k).round().max(1.0) as u32, cell.rotate)?;
             let rgb = DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(img).into_rgb8());
             let mut obj = PdfPageImageObject::new(&self.doc, &rgb).map_err(|e| anyhow!("{e}"))?;
             obj.apply_matrix(matrix(x0, y0, r.w, r.h, 1.0, 1.0, false)).map_err(|e| anyhow!("{e}"))?;

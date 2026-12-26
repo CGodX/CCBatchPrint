@@ -39,11 +39,11 @@ impl Doc {
     }
 
     /// 渲染一个格子的内容：目标尺寸 w×h（已旋转后的尺寸），rotate = 逆时针旋转 90°
-    pub fn render_cell(&self, i: usize, w: u32, h: u32, rotate: bool) -> Result<RgbaImage> {
+    pub fn render_cell(&self, src: &crate::plan::SrcPage, w: u32, h: u32, rotate: bool) -> Result<RgbaImage> {
         if rotate {
-            Ok(image::imageops::rotate270(&self.render(i, h, w)?))
+            Ok(image::imageops::rotate270(&self.render(src, h, w)?))
         } else {
-            self.render(i, w, h)
+            self.render(src, w, h)
         }
     }
 
@@ -68,18 +68,45 @@ impl Doc {
         }
     }
 
+    // Split detection and the interactive editor use the same unscaled page coordinates.
+    pub fn guide(&self,i:usize)->Result<DynamicImage>{
+        let size=self.page_size_in(i)?;
+        let scale=1600./size.0.max(size.1);
+        let src=crate::plan::SrcPage{item:0,page:i,column:None,size_in:size};
+        Ok(DynamicImage::ImageRgba8(self.render(&src,(size.0*scale).round() as u32,(size.1*scale).round() as u32)?))
+    }
+
     /// 把第 i 页渲染为 w×h 的 RGBA 位图（白底）。
-    pub fn render(&self, i: usize, w: u32, h: u32) -> Result<RgbaImage> {
+    fn render(&self, src: &crate::plan::SrcPage, w: u32, h: u32) -> Result<RgbaImage> {
+        let i=src.page;
         let (w, h) = (w.max(1), h.max(1));
         match self {
             Doc::Pdf(d) => {
                 let page = d.pages().get(i as _).map_err(|e| anyhow!("{e}"))?;
+                if let Some(col)=src.column{
+                    // Render only this strip at output resolution, including PDF form fields.
+                    let full=(w as f64*col.total as f64/col.width as f64).round();
+                    anyhow::ensure!(full<=i32::MAX as f64,"分栏过窄");
+                    let left=(full*col.x as f64/col.total as f64).round() as i32;
+                    let cfg=PdfRenderConfig::new().set_target_size(full as _,h as _).render_form_data(true).set_origin(-left,0);
+                    let mut bmp=PdfBitmap::empty(w as _,h as _,PdfBitmapFormat::BGRA).map_err(|e|anyhow!("{e}"))?;
+                    page.render_into_bitmap_with_config(&mut bmp,&cfg).map_err(|e|anyhow!("PDF 分栏渲染失败：{e}"))?;
+                    return Ok(flatten_white(bmp.as_image().map_err(|e|anyhow!("{e}"))?.into_rgba8()))
+                }
                 let cfg = PdfRenderConfig::new().set_target_size(w as _, h as _).render_form_data(true);
                 let bmp = page.render_with_config(&cfg).map_err(|e| anyhow!("{}", tf("err_pdf_render", &[("err", &e.to_string())])))?;
                 let img = bmp.as_image().map_err(|e| anyhow!("{e}"))?;
                 Ok(flatten_white(img.into_rgba8()))
             }
-            Doc::Image(img) => Ok(flatten_white(img.resize_exact(w, h, FilterType::Triangle).into_rgba8())),
+            Doc::Image(img) => {
+                let cropped;
+                let image=if let Some(col)=src.column{
+                    anyhow::ensure!(col.x+col.width<=img.width(),"图片已经变化，请刷新预览");
+                    cropped=img.crop_imm(col.x,0,col.width,img.height());
+                    &cropped
+                }else{img};
+                Ok(flatten_white(image.resize_exact(w,h,FilterType::Triangle).into_rgba8()))
+            },
             Doc::Text(t) => t.render(i, w, h),
         }
     }

@@ -1,6 +1,29 @@
 import { Button, CheckBox, ComboBox, SpinBox, ScrollView, ProgressIndicator, LineEdit, Palette } from "std-widgets.slint";
 
 export global I18n {
+    in-out property <string> split-selected;
+    in-out property <string> split-page;
+    in-out property <string> split-all;
+    in-out property <string> split-warn;
+    in-out property <string> split-detect;
+    in-out property <string> split-reset;
+    in-out property <string> split-keys;
+    in-out property <string> split-right;
+    in-out property <string> split-left;
+    in-out property <string> split-line;
+    in-out property <string> split-loading;
+    in-out property <string> split-source;
+    in-out property <string> split-drag;
+    in-out property <string> split-dirty;
+    in-out property <string> split-single;
+    in-out property <string> split-adjust;
+    in-out property <string> split-four;
+    in-out property <string> split-three;
+    in-out property <string> split-two;
+    in-out property <string> split-whole;
+    in-out property <string> split-hint;
+    in-out property <string> split-mixed;
+    in-out property <string> split-title;
     in-out property <string> app-title: "CCBatchPrint";
     in-out property <string> btn-add-files: "Add Files";
     in-out property <string> btn-add-folder: "Add Folder";
@@ -98,14 +121,16 @@ global Theme {
     out property <color> action: dark ? #88bfff : #1965b4;
     out property <color> on-action: dark ? #0d2544 : #ffffff;
     out property <color> muted: dark ? #b2bdcc : #506175;
-    out property <color> desk: dark ? #252e3a : #e3eaf2;
+    out property <color> desk: dark ? #283442 : #dbe3ec;
+    out property <color> guide: #105fcb;
+    out property <color> guide-idle: #445971;
     out property <color> chrome: dark ? #26272a : #f6f8fb;
     out property <color> line: dark ? #41454b : #ced6df;
     out property <color> alert: dark ? #ff9994 : #b42621;
 }
 
 component Heading inherits Label {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
 }
 
@@ -123,6 +148,42 @@ component Field inherits HorizontalLayout {
         overflow: elide;
     }
     @children
+}
+
+component PageChoice inherits Rectangle {
+    in property <int> count;
+    in property <string> title;
+    in property <bool> active;
+    in property <bool> enabled;
+    callback choose();
+    accessible-role: button;
+    accessible-label: root.title + (root.active ? " " + I18n.split-selected : "");
+    accessible-action-default => { if (root.enabled) { root.choose(); } }
+    horizontal-stretch: 1;
+    height: 54px;
+    opacity: enabled ? 1 : 0.5;
+    border-radius: 5px;
+    border-width: focus-area.has-focus ? 2px : 1px;
+    border-color: root.active || focus-area.has-focus ? Theme.action : Theme.line;
+    background: root.active ? Theme.action.transparentize(0.84) : tap.has-hover ? Palette.alternate-background : transparent;
+    property <color> tint: root.active ? Theme.ink : Theme.muted;
+    HorizontalLayout {
+        y: 8px; height: 16px; width: parent.width; spacing: 2px; alignment: center;
+        for i in root.count: Rectangle {
+            width: (32px - (root.count - 1) * 2px) / root.count;
+            border-color: root.tint; border-width: 1px;
+            background: root.active ? root.tint.transparentize(0.68) : transparent;
+        }
+    }
+    Label { y: 26px; height: 24px; width: parent.width; horizontal-alignment: center; text: root.title; color: root.active ? Theme.ink : Palette.foreground; font-weight: root.active ? 600 : 400; }
+    focus-area := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.choose(); return accept; }
+            reject
+        }
+    }
+    tap := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.choose(); } }
 }
 
 // 带图标的扁平工具按钮
@@ -431,6 +492,35 @@ export component AppWindow inherits Window {
     in property <int> selected-count;
     in property <bool> has-selection;
     in property <bool> has-paged-selection;
+    in property <bool> can-split;
+    in property <int> page-columns;
+    callback split-page(int);
+    in property <bool> can-adjust;
+    in-out property <bool> guide-open;
+    in property <bool> guide-ready;
+    in property <image> guide-image;
+    in property <int> guide-page;
+    in property <int> guide-pages;
+    in-out property <bool> guide-auto;
+    in-out property <bool> guide-dirty;
+    in-out property <float> line-a;
+    in-out property <float> line-b;
+    in-out property <float> line-c;
+    in property <float> auto-a;
+    in property <float> auto-b;
+    in property <float> auto-c;
+    property <int> active-line: 0;
+    function shift-line(delta: float) {
+        if (!root.guide-ready) { return; }
+        root.guide-auto = false;
+        root.guide-dirty = true;
+        if (root.active-line == 0) { root.line-a = clamp(root.line-a + delta, 0.05,root.line-b - 0.05); }
+        if (root.active-line == 1) { root.line-b = clamp(root.line-b + delta, root.line-a + 0.05,root.line-c - 0.05); }
+        if (root.active-line == 2) { root.line-c = clamp(root.line-c + delta, root.line-b + 0.05,0.95); }
+    }
+    callback open-guide(int);
+    callback save-guide(bool);
+
     in property <bool> can-merge;       // 选中 ≥ 2 个文件
     in property <bool> can-unmerge;     // 选中项中包含拼版组成员
     in property <bool> editing-group;   // 当前正在编辑拼版组
@@ -559,6 +649,15 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         key-pressed(e) => {
+            if (root.guide-open) {
+                if (e.text == Key.Escape) { root.guide-open = false; }
+                if (e.text == Key.LeftArrow) { root.shift-line(e.modifiers.shift ? -0.01 : -0.001); }
+                if (e.text == Key.RightArrow) { root.shift-line(e.modifiers.shift ? 0.01 : 0.001); }
+                if (e.text == Key.UpArrow) { root.active-line = max(0,root.active-line - 1); }
+                if (e.text == Key.DownArrow) { root.active-line = min(root.page-columns - 2,root.active-line + 1); }
+                if (e.text == Key.Return && root.guide-ready) { root.save-guide(false); }
+                return accept;
+            }
             if (root.export-open) {
                 if (e.text == Key.Escape) { root.export-open = false; return accept; }
                 return reject;
@@ -679,7 +778,7 @@ export component AppWindow inherits Window {
 
                 // ───── 左：文件队列 ─────
                 VerticalLayout {
-                    width: clamp(root.width * 0.275, 310px, 416px);
+                    width: clamp(root.width * 0.245, 284px, 388px);
                     padding-left: 12px;
                     padding-right: 12px;
                     padding-bottom: 10px;
@@ -1171,7 +1270,7 @@ export component AppWindow inherits Window {
                             width: parent.visible-width;
                             padding-top: 12px;
                             padding-right: 6px;
-                            spacing: root.height < 770px ? 5px : 10px;
+                            spacing: root.height < 770px ? 5px : root.page-columns > 1 ? 8px : 10px;
                             alignment: start;
                             Label { text: I18n.group-printer; font-weight: 600; }
                             ComboBox {
@@ -1191,6 +1290,34 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1;
                                     horizontal-alignment: right;
                                     overflow: elide;
+                                }
+                            }
+                            if root.can-split: VerticalLayout {
+                                spacing: 5px;
+                                HorizontalLayout {
+                                    Label { text: I18n.split-title; font-weight: 600; }
+                                    Label {
+                                        horizontal-stretch: 1;
+                                        horizontal-alignment: right;
+                                        font-size: 12px;
+                                        color: Theme.muted;
+                                        text: root.page-columns == 0 ? I18n.split-mixed : I18n.split-hint;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    for choice[idx] in [I18n.split-whole,I18n.split-two,I18n.split-three,I18n.split-four]: PageChoice {
+                                        count: idx + 1;
+                                        title: choice;
+                                        enabled: !root.busy;
+                                        active: root.page-columns == idx + 1;
+                                        choose => { root.split-page(idx + 1); key-handler.focus(); }
+                                    }
+                                }
+                                if root.page-columns > 1: Button {
+                                    text: root.can-adjust ? I18n.split-adjust : I18n.split-single;
+                                    enabled: root.can-adjust && !root.busy;
+                                    clicked => { key-handler.focus(); root.active-line = 0; root.open-guide(0); }
                                 }
                             }
                             Field {
@@ -1393,6 +1520,89 @@ export component AppWindow inherits Window {
             }
         }
 
+        if root.guide-open: Rectangle {
+            background: #0009;
+            TouchArea { scroll-event(e) => { accept } }
+            Rectangle {
+                x: 32px; y: 24px;
+                width: parent.width - 64px; height: parent.height - 48px;
+                background: Palette.background; border-radius: 9px;
+                VerticalLayout {
+                    padding: 16px; spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Label { text: I18n.split-adjust; font-size: 16px; font-weight: 700; }
+                        Label { text: root.guide-dirty ? I18n.split-dirty : I18n.split-drag; color: Theme.muted; horizontal-stretch: 1; }
+                        if root.guide-pages > 1: Button { text: I18n.btn-prev-page; enabled: !root.guide-dirty && root.guide-page > 1; clicked => { key-handler.focus(); root.open-guide(root.guide-page - 1); } }
+                        Label { text: I18n.split-source + " " + root.guide-page + " / " + root.guide-pages; }
+                        if root.guide-pages > 1: Button { text: I18n.btn-next-page; enabled: !root.guide-dirty && root.guide-page < root.guide-pages; clicked => { key-handler.focus(); root.open-guide(root.guide-page + 1); } }
+                    }
+                    stage := Rectangle {
+                        background: Theme.desk; border-radius: 4px; vertical-stretch: 1;
+                        if !root.guide-ready: Text { text: I18n.split-loading; color: Theme.ink; horizontal-alignment: center; vertical-alignment: center; }
+                        if root.guide-ready: paper := Rectangle {
+                            property <float> aspect: root.guide-image.width / max(1,root.guide-image.height);
+                            width: min(stage.width - 40px, (stage.height - 46px) * self.aspect);
+                            height: self.width / self.aspect;
+                            x: (stage.width - self.width) / 2; y: (stage.height - self.height) / 2;
+                            Image { width: parent.width; height: parent.height; source: root.guide-image; image-fit: fill; }
+                            for pos[i] in [root.line-a,root.line-b,root.line-c]: Rectangle {
+                                visible: i < root.page-columns - 1;
+                                x: pos * paper.width - self.width / 2;
+                                width: 32px; height: paper.height;
+                                property <color> marker: drag.pressed ? #b64308 : root.active-line == i || drag.has-hover ? Theme.guide : Theme.guide-idle;
+                                Rectangle { x: 15px; width: 2px; background: parent.marker; }
+                                Rectangle {
+                                    width: 54px; height: 21px; y: -21px; x: -11px; border-radius: 4px; background: parent.marker;
+                                    Text { text: round(pos * 1000) / 10 + "%"; color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                Rectangle {
+                                    y: parent.height; width: parent.width; height: 20px; border-radius: 4px; background: parent.marker;
+                                    Text { text: (i + 1) + ""; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                drag := TouchArea {
+                                    y: -21px; height: parent.height + 41px; mouse-cursor: ew-resize;
+                                    property <length> start;
+                                    pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.start = self.mouse-x; root.active-line = i; key-handler.focus(); } }
+                                    moved => {
+                                        if (self.pressed) {
+                                            root.shift-line((self.mouse-x - self.start) / paper.width);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.guide-ready: HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: I18n.split-line; font-weight: 600; }
+                        for j in root.page-columns - 1: Button {
+                            width: 42px; text: (j + 1) + ""; primary: root.active-line == j;
+                            clicked => { root.active-line = j; key-handler.focus(); }
+                        }
+                        Button { text: I18n.split-left; clicked => { root.shift-line(-0.001); key-handler.focus(); } }
+                        Label {
+                            width: 66px; horizontal-alignment: center; color: Theme.ink; font-weight: 600;
+                            text: round((root.active-line == 0 ? root.line-a : root.active-line == 1 ? root.line-b : root.line-c) * 1000) / 10 + "%";
+                        }
+                        Button { text: I18n.split-right; clicked => { root.shift-line(0.001); key-handler.focus(); } }
+                        Label { horizontal-stretch: 1; horizontal-alignment: right; color: Theme.muted; text: I18n.split-keys; }
+                    }
+                    Rule {}
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: I18n.split-reset; enabled: root.guide-ready; clicked => {
+                            root.line-a = root.auto-a; root.line-b = root.auto-b; root.line-c = root.auto-c;
+                            root.guide-auto = true; root.guide-dirty = true; key-handler.focus();
+                        } }
+                        Label { horizontal-stretch: 1; color: Theme.muted; text: root.guide-auto ? I18n.split-detect : root.guide-pages > 1 ? I18n.split-warn : ""; }
+                        Button { text: I18n.btn-cancel; clicked => { root.guide-open = false; key-handler.focus(); } }
+                        if root.guide-pages > 1: Button { text: I18n.split-all; enabled: root.guide-ready; clicked => { root.save-guide(true); key-handler.focus(); } }
+                        Button { text: I18n.split-page; primary: true; enabled: root.guide-ready; clicked => { root.save-guide(false); key-handler.focus(); } }
+                    }
+                }
+            }
+        }
         if root.export-open: TouchArea {
             clicked => { root.export-open = false; }
         }

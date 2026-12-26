@@ -104,6 +104,8 @@
       hero_notes: '免费开源 &nbsp; / &nbsp; 本地处理文档 &nbsp; / &nbsp; 支持自动检查更新',
       stats_all: '查看全部版本 ↗', stats_total: '累计下载', stats_current: '当前版本下载', stats_size: '安装包大小', stats_date: '发布日期', stats_view_releases: '查看发布页 ↗',
       sc_paste: '粘贴文件 / 复制任务', sc_select: '全选 / 取消选择', sc_undo: '撤销队列操作',
+      cl_50_h3: "截图粘贴与试卷分栏",
+      cl_50_1: "Ctrl+V 直接粘贴截图。PDF、图片及转换后的 Office 文档可按 2 至 4 栏拆页，支持自动识别和手动微调。",
       cl_40_h3: '全套 8 语言国际化（简体中文 / EN / 繁體 / 日本語 / 한국어 / ES / DE / FR）',
       cl_40_1: '应用、官网与右键菜单均默认跟随系统语言（未知语言自动回退英文），顶部栏支持免重启即时切换。',
       cl_40_2: 'NSIS 安装向导支持 8 语言自动匹配，README 默认简体中文并提供 8 语互跳导航。',
@@ -215,6 +217,8 @@
       hero_notes: 'Free & Open Source &nbsp; / &nbsp; 100% Local Processing &nbsp; / &nbsp; Auto-Update',
       stats_all: 'All Releases ↗', stats_total: 'Total Downloads', stats_current: 'Current Version', stats_size: 'Installer Size', stats_date: 'Release Date', stats_view_releases: 'View Releases ↗',
       sc_paste: 'Paste files / Duplicate job', sc_select: 'Select all / Deselect', sc_undo: 'Undo queue change',
+      cl_50_h3: "Paste screenshots and split pages",
+      cl_50_1: "Paste screenshots with Ctrl+V. Split PDFs, images and converted Office files into 2–4 columns with automatic or manual dividers.",
       cl_40_h3: 'Full 8-Language Internationalization (zh-CN / EN / zh-TW / JA / KO / ES / DE / FR)',
       cl_40_1: 'App, website, and Explorer context menus follow system language automatically (English fallback) with instant restart-free switching.',
       cl_40_2: 'Multi-language NSIS installer across 8 languages, plus 8-language READMEs with top navigation.',
@@ -326,6 +330,8 @@
       hero_notes: '免費開源 &nbsp; / &nbsp; 本機處理文件 &nbsp; / &nbsp; 支援自動檢查更新',
       stats_all: '檢視全部版本 ↗', stats_total: '累計下載', stats_current: '目前版本下載', stats_size: '安裝檔大小', stats_date: '發布日期', stats_view_releases: '檢視發布頁 ↗',
       sc_paste: '貼上檔案 / 複製任務', sc_select: '全選 / 取消選取', sc_undo: '復原佇列操作',
+      cl_50_h3: "貼上截圖與試卷分欄",
+      cl_50_1: "Ctrl+V 直接貼上截圖。PDF、圖片及轉換後的 Office 文件可拆成 2 至 4 欄，支援自動識別與手動微調。",
       cl_40_h3: '全套 8 國語言國際化支援',
       cl_40_1: '應用程式、官網與右鍵選單預設跟隨系統語言（未知語言回退英文），支援免重啟即時切換。',
       cl_40_2: 'NSIS 安裝精靈支援 8 語自動匹配，並提供 8 語 README 互跳導覽。',
@@ -437,6 +443,8 @@
       hero_notes: '無料オープンソース &nbsp; / &nbsp; ローカル処理 &nbsp; / &nbsp; 自動更新チェック',
       stats_all: 'すべて表示 ↗', stats_total: '累計ダウンロード', stats_current: '最新版DL', stats_size: 'サイズ', stats_date: '公開日', stats_view_releases: 'リリース一覧 ↗',
       sc_paste: '貼り付け / ジョブ複製', sc_select: '全選択 / 選択解除', sc_undo: 'キュー操作を元に戻す',
+      cl_50_h3: "スクリーンショットの貼り付けと段分割",
+      cl_50_1: "Ctrl+V で画像を貼り付け。PDF、画像、変換後の Office 文書を自動または手動で 2～4 段に分割。",
       cl_40_h3: '8言語フル国際化（日・英・中・韓・西・独・仏）',
       cl_40_1: 'アプリ・公式サイト・右クリックメニューが OS 言語に自動追従（英語フォールバック）、再起動なしで即切替可能。',
       cl_40_2: 'NSIS インストーラーの 8 言語対応と 8 言語 README を追加。',
@@ -548,6 +556,8 @@
       hero_notes: '무료 오픈소스 &nbsp; / &nbsp; 로컬 처리 &nbsp; / &nbsp; 자동 업데이트 확인',
       stats_all: '모든 버전 ↗', stats_total: '누적 다운로드', stats_current: '현재 버전', stats_size: '설치 파일 크기', stats_date: '출시일', stats_view_releases: '릴리스 보기 ↗',
       sc_paste: '파일 붙여넣기 / 복제', sc_select: '전체 선택 / 선택 해제', sc_undo: '대기열 실행 취소',
+      cl_50_h3: "스크린샷 붙여넣기 및 페이지 분할",
+      cl_50_1: "Ctrl+V로 캡처를 붙여넣고 PDF, 이미지 및 변환된 Office 문서를 자동 또는 수동으로 2~4열로 분할합니다.",
       cl_40_h3: '8개 언어 전체 국제화 지원',
       cl_40_1: '앱·웹사이트·우클릭 메뉴가 시스템 언어를 자동 감지(영어 폴백)하며 재시작 없이 즉시 전환됩니다.',
       cl_40_2: '8개 언어 NSIS 설치 마법사 및 다국어 README 내비게이션 추가.',
@@ -659,6 +669,8 @@
       hero_notes: 'Gratis y Open Source &nbsp; / &nbsp; Proceso 100% local &nbsp; / &nbsp; Actualización automática',
       stats_all: 'Ver todas ↗', stats_total: 'Descargas totales', stats_current: 'Versión actual', stats_size: 'Tamaño', stats_date: 'Fecha', stats_view_releases: 'Ver lanzamientos ↗',
       sc_paste: 'Pegar archivos / Duplicar', sc_select: 'Seleccionar todo / Deseleccionar', sc_undo: 'Deshacer cambio de cola',
+      cl_50_h3: "Pegar capturas y dividir páginas",
+      cl_50_1: "Usa Ctrl+V y divide PDF, imágenes y documentos Office convertidos en 2–4 columnas con ajustes automáticos o manuales.",
       cl_40_h3: 'Internacionalización completa en 8 idiomas',
       cl_40_1: 'La app, el sitio web y los menús contextuales siguen el idioma del sistema (inglés por defecto) con cambio instantáneo sin reiniciar.',
       cl_40_2: 'Instalador NSIS en 8 idiomas y READMEs multilingües.',
@@ -770,6 +782,8 @@
       hero_notes: 'Kostenlos & Open Source &nbsp; / &nbsp; 100% lokal &nbsp; / &nbsp; Auto-Update',
       stats_all: 'Alle Versionen ↗', stats_total: 'Downloads gesamt', stats_current: 'Aktuelle Version', stats_size: 'Größe', stats_date: 'Datum', stats_view_releases: 'Releases ansehen ↗',
       sc_paste: 'Einfügen / Duplizieren', sc_select: 'Alle wählen / Abwählen', sc_undo: 'Änderung rückgängig',
+      cl_50_h3: "Screenshots einfügen und Seiten teilen",
+      cl_50_1: "Mit Strg+V einfügen und PDFs, Bilder und konvertierte Office-Dateien automatisch oder manuell in 2–4 Spalten teilen.",
       cl_40_h3: 'Vollständige 8-Sprachen-Internationalisierung',
       cl_40_1: 'App, Website und Kontextmenüs folgen automatisch der Systemsprache (Fallback Englisch) mit Sofortumschaltung.',
       cl_40_2: 'Mehrsprachiger NSIS-Installer und 8-sprachige README-Dokumentation.',
@@ -881,6 +895,8 @@
       hero_notes: 'Gratuit & Open Source &nbsp; / &nbsp; 100% local &nbsp; / &nbsp; Mise à jour auto',
       stats_all: 'Toutes les versions ↗', stats_total: 'Téléchargements', stats_current: 'Version actuelle', stats_size: 'Taille', stats_date: 'Date', stats_view_releases: 'Voir les versions ↗',
       sc_paste: 'Coller / Dupliquer', sc_select: 'Tout sélectionner / Désélect.', sc_undo: 'Annuler l\'action',
+      cl_50_h3: "Coller des captures et diviser les pages",
+      cl_50_1: "Utilisez Ctrl+V et divisez PDF, images et documents Office convertis en 2 à 4 colonnes, automatiquement ou manuellement.",
       cl_40_h3: 'Internationalisation complète en 8 langues',
       cl_40_1: 'L\'application, le site web et les menus contextuels suivent la langue système (repli anglais) avec bascule instantanée.',
       cl_40_2: 'Installeur NSIS multilingue et README en 8 langues.',
@@ -923,7 +939,7 @@
     pref = localStorage.getItem(STORAGE_KEY) || 'auto';
   } catch {}
   let currentLang = matchLocale(pref) || detectSystemLang();
-  let latestTag = 'v0.4.0';
+  let latestTag = 'v0.5.0';
   const listeners = [];
 
   function t(key, vars) {

@@ -51,7 +51,7 @@ pub(super) fn set_zoom(ui: &AppWindow, z: f32) {
 }
 
 pub(super) fn plan_item(j: &Job) -> Option<PlanItem> {
-    j.doc_ref().map(|(path, kind)| PlanItem { path, kind, range: j.page_range.clone() })
+    j.doc_ref().map(|(path, kind)| PlanItem { path, kind, columns: j.columns, cuts: j.cuts.clone(), range: j.page_range.clone() })
 }
 
 pub(super) fn request_preview(ui: &AppWindow) {
@@ -67,12 +67,9 @@ pub(super) fn request_preview(ui: &AppWindow) {
     let mut cached = None;
     let message: Option<String> = with_app(|a| {
         let current = a.current.and_then(|i| a.jobs.get(i));
-        let key = current.filter(|j| j.kind == FileKind::Image && j.group.is_none() && j.error.is_none()).map(|j| ImageKey {
-            id: j.id,
-            settings: j.settings,
-            printer: printer_index,
-            long_edge,
-        });
+        let key = current
+            .filter(|j| j.kind == FileKind::Image && j.columns == 1 && j.group.is_none() && j.error.is_none())
+            .map(|j| ImageKey { id: j.id, settings: j.settings, printer: printer_index, long_edge });
         // 文件头检查和点击可能请求同一帧，避免在首帧尚未返回时重复排队。
         if key.is_some() && key == a.image_previews.pending {
             return None;

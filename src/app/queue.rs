@@ -4,7 +4,11 @@ use super::*;
 
 pub(crate) fn import_transfer(ui: &AppWindow, paths: Vec<PathBuf>, failed: usize) {
     if paths.is_empty() {
-        ui.set_status_text(t("status_no_printable_input").into());
+        ui.set_status_text(if failed > 0 {
+            t("split_clip_failed").into()
+        } else {
+            t("status_no_printable_input").into()
+        });
     } else {
         enqueue(ui, paths, failed);
     }
@@ -86,6 +90,8 @@ pub(super) fn finish_scan(ui: &AppWindow, found: Found, failed: usize) {
                 group: None,
                 before_group: None,
                 page_range: String::new(),
+                columns: 1,
+                cuts: Default::default(),
                 selected: false,
                 status: JobStatus::Pending,
                 modified,
@@ -93,7 +99,15 @@ pub(super) fn finish_scan(ui: &AppWindow, found: Found, failed: usize) {
             });
             added += 1;
         }
-        if added > 0 && a.current.is_none() {
+        let screenshot = added == 1
+            && crate::transfer::is_attachment(&a.jobs[first_new].path)
+            && file_name(&a.jobs[first_new].path).starts_with("剪贴板截图 ");
+        if screenshot {
+            for j in &mut a.jobs {
+                j.selected = false;
+            }
+        }
+        if added > 0 && (a.current.is_none() || screenshot) {
             a.current = Some(first_new);
             a.anchor = Some(first_new);
             a.jobs[first_new].selected = true;

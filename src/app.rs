@@ -30,7 +30,7 @@ pub(crate) fn upgrading() {
     with_app(|a| a.upgrading = true);
 }
 
-// 单张图片只有一页。队列 ID 单调递增，删除并重新加入同一路径也不会复用旧预览。
+// 仅缓存未拆分的单页整图。队列 ID 单调递增，删除重加时不复用旧预览。
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct ImageKey {
     id: u64,
@@ -111,6 +111,7 @@ struct App {
     current: Option<usize>,
     anchor: Option<usize>,
     sheet: usize,
+    guide_id: Option<u64>,
     preview_gen: u64,
     image_previews: ImagePreviews,
     last_rendered_edge: u32,
@@ -190,6 +191,7 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
             current: None,
             anchor: None,
             sheet: 0,
+            guide_id: None,
             preview_gen: 0,
             image_previews: ImagePreviews::default(),
             last_rendered_edge: 1400,
@@ -239,7 +241,8 @@ pub fn run(initial: Vec<PathBuf>, listen: bool, snapshot: Option<String>) -> any
         });
     }
 
-    let check_updates = snapshot.is_none();
+    let check_updates =
+        snapshot.is_none() && !(cfg!(debug_assertions) && std::env::args().nth(1).as_deref() == Some("--dev-window"));
     if let Some(out) = snapshot {
         if out.ends_with("_odd.png") {
             ui.set_page_range("奇数页".into());
@@ -354,6 +357,29 @@ fn apply_i18n(ui: &AppWindow, lang_pref: Option<&str>) {
     g.set_queue_shortcuts_hint(t("queue_shortcuts_hint").into());
     g.set_heading_preview(t("heading_preview").into());
     g.set_drop_title(t("drop_title").into());
+    g.set_split_title(t("split_title").into());
+    g.set_split_mixed(t("split_mixed").into());
+    g.set_split_hint(t("split_hint").into());
+    g.set_split_whole(t("split_whole").into());
+    g.set_split_two(t("split_two").into());
+    g.set_split_three(t("split_three").into());
+    g.set_split_four(t("split_four").into());
+    g.set_split_adjust(t("split_adjust").into());
+    g.set_split_single(t("split_single").into());
+    g.set_split_dirty(t("split_dirty").into());
+    g.set_split_drag(t("split_drag").into());
+    g.set_split_source(t("split_source").into());
+    g.set_split_loading(t("split_loading").into());
+    g.set_split_line(t("split_line").into());
+    g.set_split_left(t("split_left").into());
+    g.set_split_right(t("split_right").into());
+    g.set_split_keys(t("split_keys").into());
+    g.set_split_reset(t("split_reset").into());
+    g.set_split_detect(t("split_detect").into());
+    g.set_split_warn(t("split_warn").into());
+    g.set_split_all(t("split_all").into());
+    g.set_split_page(t("split_page").into());
+    g.set_split_selected(t("split_selected").into());
     g.set_drop_subtitle(t("drop_subtitle").into());
     g.set_btn_choose_files(t("btn_choose_files").into());
     g.set_btn_prev_page(t("btn_prev_page").into());
@@ -669,12 +695,120 @@ fn wire_callbacks(ui: &AppWindow) {
     });
 
     let w = ui.as_weak();
+    ui.on_open_guide(move |requested| {
+        let ui = w.unwrap();
+        with_app(|a| {
+            let Some(j) = a.jobs.iter().find(|j| j.selected && j.columns > 1) else { return };
+            let Some(item) = plan_item(j) else { return };
+            let pages = j.pages.unwrap_or_default() / j.columns as usize;
+            if pages == 0 {
+                return;
+            }
+            let page = if requested > 0 {
+                requested as usize - 1
+            } else {
+                pagerange::parse(&j.page_range, j.pages.unwrap())
+                    .ok()
+                    .and_then(|v| v.get(a.sheet * (j.settings.nup.grids()[0].0 * j.settings.nup.grids()[0].1)).copied())
+                    .unwrap_or(0)
+                    / j.columns as usize
+            }
+            .min(pages - 1);
+            a.guide_id = Some(j.id);
+            ui.set_guide_page(page as i32 + 1);
+            ui.set_guide_pages(pages as i32);
+            ui.set_guide_ready(false);
+            ui.set_guide_open(true);
+            a.worker.send(Request::Guide { id: j.id, item, page });
+        });
+    });
+    let w = ui.as_weak();
+    ui.on_save_guide(move |all| {
+        let ui = w.unwrap();
+        let page = ui.get_guide_page() as usize;
+        let auto = ui.get_guide_auto();
+        let lines = [ui.get_line_a(), ui.get_line_b(), ui.get_line_c()];
+        let changed = with_app(|a| {
+            let Some(i) = a.jobs.iter().position(|j| Some(j.id) == a.guide_id && j.selected && j.columns > 1) else { return false };
+            let mut cuts = a.jobs[i].cuts.clone();
+            if all {
+                cuts.clear();
+            }
+            if auto {
+                if cuts.contains_key(&0) {
+                    cuts.insert(page, vec![]);
+                } else {
+                    cuts.remove(&page);
+                }
+            } else {
+                cuts.insert(
+                    if all { 0 } else { page },
+                    lines[..a.jobs[i].columns as usize - 1].iter().map(|v| (v * 10000.).round() as u32).collect(),
+                );
+            }
+            remember(a);
+            let j = &mut a.jobs[i];
+            j.cuts = cuts;
+            if j.group.is_none() {
+                if let Ok(indices) = pagerange::parse(&j.page_range, j.pages.unwrap_or_default()) {
+                    if let Some(pos) = indices.iter().position(|i| *i / j.columns as usize == page - 1) {
+                        a.sheet = pos / (j.settings.nup.grids()[0].0 * j.settings.nup.grids()[0].1);
+                    }
+                }
+            }
+            true
+        });
+        ui.set_guide_open(false);
+        if changed {
+            refresh(&ui);
+        }
+    });
+    let w = ui.as_weak();
+    ui.on_split_page(move |count| {
+        let ui = w.unwrap();
+        let count = count.clamp(1, 4) as u8;
+        let changed = with_app(|a| {
+            if !a.jobs.iter().any(|j| j.selected && j.kind != FileKind::Text && j.columns != count) {
+                return false;
+            }
+            remember(a);
+            for j in a.jobs.iter_mut().filter(|j| j.selected && j.kind != FileKind::Text && j.columns != count) {
+                let old = j.columns;
+                j.columns = count;
+                j.cuts.clear();
+                j.page_range.clear();
+                if let Some(pages) = j.pages {
+                    j.pages = Some(pages / old as usize * count as usize);
+                }
+                if count > 1 && j.group.is_none() {
+                    j.settings.nup = Nup::One;
+                }
+            }
+            if a.config.sort == SortKey::Pages {
+                apply_sort(a);
+            }
+            a.sheet = 0;
+            true
+        });
+        if changed {
+            ui.set_pan_x(0.);
+            ui.set_pan_y(0.);
+            ui.set_status_text(if count == 1 {
+                t("split_restored").into()
+            } else {
+                tf("split_applied", &[("c",&count.to_string())]).into()
+            });
+            load_panel(&ui);
+            refresh(&ui);
+        }
+    });
+    let w = ui.as_weak();
     ui.on_page_range_edited(move |text| {
         let ui = w.unwrap();
         ui.set_mixed_range(false);
         let text = text.trim().to_string();
         with_app(|a| {
-            for j in a.jobs.iter_mut().filter(|j| j.selected && j.kind.paged()) {
+            for j in a.jobs.iter_mut().filter(|j| j.selected && j.paged()) {
                 j.page_range = text.clone();
             }
             a.sheet = 0;
@@ -828,8 +962,8 @@ fn load_panel(ui: &AppWindow) {
         let s = cur.map(|j| j.settings).unwrap_or(a.config.defaults);
         (
             s,
-            cur.filter(|j| j.selected && j.kind.paged())
-                .or_else(|| a.jobs.iter().find(|j| j.selected && j.kind.paged()))
+            cur.filter(|j| j.selected && j.paged())
+                .or_else(|| a.jobs.iter().find(|j| j.selected && j.paged()))
                 .map(|j| j.page_range.clone())
                 .unwrap_or_default(),
         )
@@ -841,7 +975,7 @@ fn load_panel(ui: &AppWindow) {
     ui.set_fit_index(s.fit.index());
     ui.set_nup_index(s.nup.index());
     ui.set_copies(s.copies as i32);
-    let mixed = with_app(|a| a.jobs.iter().any(|j| j.selected && j.kind.paged() && j.page_range != range));
+    let mixed = with_app(|a| a.jobs.iter().any(|j| j.selected && j.paged() && j.page_range != range));
     ui.set_mixed_range(mixed);
     ui.set_page_range(if mixed { "".into() } else { range.into() });
     update_validation(ui);
@@ -855,6 +989,7 @@ fn refresh(ui: &AppWindow) {
 fn job_pages_text(j: &Job) -> String {
     match (&j.error, j.pages) {
         (Some(_), _) => t("job_unreadable").into(),
+        (None, Some(n)) if j.columns>1 => tf("split_summary",&[("n",&n.to_string()),("c",&j.columns.to_string())]),
         (None, Some(n)) => tf("job_pages", &[("n", &n.to_string())]),
         (None, None) if j.kind == FileKind::Office && j.pdf.is_none() => t("job_converting").into(),
         (None, None) => "…".into(),
@@ -879,7 +1014,7 @@ fn display_group_numbers(jobs: &[Job]) -> HashMap<u32, i32> {
 
 fn update_validation(ui: &AppWindow) {
     let error = with_app(|a| {
-        a.jobs.iter().filter(|j| j.selected && j.kind.paged()).find_map(|j| {
+        a.jobs.iter().filter(|j| j.selected && j.paged()).find_map(|j| {
             pagerange::validate(&j.page_range, j.pages)
                 .err()
                 .map(|e| if a.jobs.iter().filter(|j| j.selected).count() > 1 { format!("{} · {e}", file_name(&j.path)) } else { e })
@@ -934,7 +1069,7 @@ fn update_rows(ui: &AppWindow) {
         }
 
         let selected = a.jobs.iter().filter(|j| j.selected).count();
-        let paged = a.jobs.iter().any(|j| j.selected && j.kind.paged());
+        let paged = a.jobs.iter().any(|j| j.selected && j.paged());
         let selected_groups: HashSet<Option<u32>> = a.jobs.iter().filter(|j| j.selected).map(|j| j.group).collect();
         // 选中 ≥2 个文件，且并非已经全部属于同一个拼版组时，允许「合并拼版」
         let all_same_group = selected_groups.len() == 1 && selected_groups.iter().next().is_some_and(|g| g.is_some());
@@ -990,6 +1125,19 @@ fn update_rows(ui: &AppWindow) {
     ui.set_can_retry(with_app(|a| a.jobs.iter().any(|j| j.error.is_some() || matches!(j.status, JobStatus::Failed(_)))));
     ui.set_has_selection(selected > 0);
     ui.set_has_paged_selection(paged);
+    let (can_split, columns) = with_app(|a| {
+        let mut selected = a.jobs.iter().filter(|j| j.selected && j.kind != FileKind::Text);
+        let Some(first) = selected.next() else { return (false, 0) };
+        (true, if selected.all(|j| j.columns == first.columns) { first.columns as i32 } else { 0 })
+    });
+    ui.set_can_split(can_split);
+    ui.set_page_columns(columns);
+    ui.set_can_adjust(
+        selected == 1
+            && columns > 1
+            && with_app(|a| a.jobs.iter().any(|j| j.selected && j.pages.unwrap_or(0) > 0 && j.error.is_none())),
+    );
+
     ui.set_can_merge(can_merge);
     ui.set_can_unmerge(can_unmerge);
     ui.set_editing_group(editing_group);
@@ -1058,7 +1206,7 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
                 if let Some(j) = a.jobs.iter_mut().find(|j| j.id == id) {
                     hit_group = j.group;
                     match result {
-                        Ok(n) => j.pages = Some(n),
+                        Ok(n) => j.pages = Some(n * j.columns as usize),
                         Err(e) => j.error = Some(e),
                     }
                 }
@@ -1066,6 +1214,32 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
                 cur.is_some_and(|c| c.id == id || (hit_group.is_some() && c.group == hit_group))
             });
             schedule(ui, need_preview);
+        }
+        Event::Guide { id, page, result } => {
+            if !ui.get_guide_open() || ui.get_guide_page() != page as i32 + 1 || with_app(|a| a.guide_id) != Some(id) {
+                return;
+            }
+            match result {
+                Err(e) => {
+                    ui.set_guide_open(false);
+                    ui.set_status_text(e.into());
+                }
+                Ok((image, lines, auto)) => {
+                    let buf =
+                        SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(image.as_raw(), image.width(), image.height());
+                    ui.set_guide_image(slint::Image::from_rgba8(buf));
+                    let pos = |v: &[u32], i| v.get(i).copied().unwrap_or(10000) as f32 / 10000.;
+                    ui.set_auto_a(pos(&auto, 0));
+                    ui.set_auto_b(pos(&auto, 1));
+                    ui.set_auto_c(pos(&auto, 2));
+                    ui.set_line_a(pos(&lines, 0));
+                    ui.set_line_b(pos(&lines, 1));
+                    ui.set_line_c(pos(&lines, 2));
+                    ui.set_guide_auto(false);
+                    ui.set_guide_dirty(false);
+                    ui.set_guide_ready(true);
+                }
+            }
         }
         Event::Preview { generation, image, sheet, sheets, info, warning } => {
             if generation != with_app(|a| a.preview_gen) {
@@ -1201,6 +1375,8 @@ mod group_tests {
             before_group: None,
             settings: PrintSettings { nup: Nup::Four, copies: 3, color: ColorMode::Mono, ..Default::default() },
             page_range: "2-4".into(),
+            columns: 1,
+            cuts: Default::default(),
             status: JobStatus::Pending,
             modified: std::time::UNIX_EPOCH,
             size: 0,

@@ -3,7 +3,7 @@
 //!   --dev-scan <文件夹> [flat]
 //!   --dev-preview <文件;文件...> <out.png> <第几张从0> <设置> [打印机] [页码范围]
 //!   --dev-print   <文件;文件...> <out.pdf> <设置> <打印机> [页码范围]   （仅允许名称含 PDF 的虚拟打印机）
-//!   --dev-export  <文件;文件...> <out.pdf> <设置> [页码范围]
+//!   --dev-export  <文件;文件...> <out.pdf> <设置> [页码范围] [每页栏数]
 //!   --dev-office  <Office 文件>          转换并输出缓存 PDF 路径
 //!   --dev-shelltest <路径> [invoke]       通过 COM 调用 Win11 右键扩展
 //! 设置：方向(auto|portrait|landscape),颜色(color|mono),缩放(fit|fill|actual),份数,双面(simplex|long|short),每张版数(1|2|4|6|9)
@@ -56,7 +56,7 @@ pub fn run(args: &[String]) -> i32 {
                 worker::dev::print_to_file(paths(&arg(1)), &arg(5), settings(&arg(3)), &printer, &arg(2)).map(|_| "printed".into())
             }
         }
-        "--dev-export" => worker::dev::export(paths(&arg(1)), &arg(4), settings(&arg(3)), &PathBuf::from(arg(2))).map(|n| format!("pages={n}")),
+        "--dev-export" => worker::dev::export(paths(&arg(1)), &arg(4), settings(&arg(3)), &PathBuf::from(arg(2)),arg(5).parse().unwrap_or(1)).map(|n| format!("pages={n}")),
         "--dev-office" => {
             let (tx, rx) = std::sync::mpsc::channel();
             let conv = office::Converter::spawn(move |d| {

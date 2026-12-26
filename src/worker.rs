@@ -27,6 +27,8 @@ pub struct PlanItem {
     pub path: PathBuf,
     pub kind: FileKind,
     pub range: String,
+    pub columns: u8,
+    pub cuts: crate::columns::Cuts,
 }
 
 /// 一个打印任务（普通模式下每个文件一个；拼版模式下所有文件一个）
@@ -39,6 +41,11 @@ pub struct Group {
 }
 
 pub enum Request {
+    Guide {
+        id: u64,
+        item: PlanItem,
+        page: usize,
+    },
     Inspect {
         id: u64,
         path: PathBuf,
@@ -67,6 +74,7 @@ pub enum Request {
 }
 
 pub enum Event {
+    Guide { id: u64, page: usize, result: Result<(RgbaImage, Vec<u32>, Vec<u32>), String> },
     Inspected { id: u64, result: Result<usize, String> },
     Preview { generation: u64, image: RgbaImage, sheet: usize, sheets: usize, info: String, warning: String },
     PreviewFailed { generation: u64, message: String },
@@ -116,6 +124,7 @@ struct OpenDoc {
     path: PathBuf,
     stamp: Stamp,
     doc: Doc,
+    auto_columns: HashMap<(usize, u8), Vec<crate::columns::Column>>,
     bytes: usize,
 }
 
@@ -154,7 +163,7 @@ impl DocCache {
             Doc::Image(img) => img.as_bytes().len(),
             _ => version.0 as usize,
         };
-        self.docs.insert(0, OpenDoc { path: path.to_owned(), stamp: version, doc, bytes });
+        self.docs.insert(0, OpenDoc { path: path.to_owned(), stamp: version, doc, auto_columns: HashMap::new(), bytes });
         Ok(())
     }
 
@@ -203,6 +212,20 @@ impl State {
             let last_preview = batch.iter().rposition(|r| matches!(r, Request::Preview { .. }));
             for (i, req) in batch.into_iter().enumerate() {
                 match req {
+                    Request::Guide { id, item, page } => {
+                        let result = (|| -> Result<_> {
+                            let doc = self.cache.get(&item.path, item.kind)?;
+                            let guide = doc.guide(page)?;
+                            let original = if let Doc::Image(img) = doc { img } else { &guide };
+                            let auto = crate::columns::lines(&crate::columns::split(original, item.columns)?);
+                            let lines = crate::columns::manual(&item.cuts, page, item.columns, original.width())
+                                .map(|v| crate::columns::lines(&v))
+                                .unwrap_or_else(|| auto.clone());
+                            Ok((guide.into_rgba8(), lines, auto))
+                        })()
+                        .map_err(|e| e.to_string());
+                        on_event(Event::Guide { id, page, result });
+                    }
                     Request::Inspect { id, path, kind } => {
                         // 图片固定 1 页，只读文件头校验，不完整解码
                         let result = if kind == FileKind::Image {
@@ -262,11 +285,48 @@ impl State {
         let mut pages = Vec::new();
         for (idx, it) in items.iter().enumerate() {
             let name = it.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let doc = self.cache.get(&it.path, it.kind).map_err(|e| anyhow!("{name}：{e}"))?;
-            let total = doc.page_count();
+            self.cache.load(&it.path, it.kind).map_err(|e| anyhow!("{name}：{e}"))?;
+            self.cache.trim(1);
+            let entry = &mut self.cache.docs[0];
+            let doc = &entry.doc;
+            let n = if it.kind == FileKind::Text { 1 } else { it.columns.clamp(1, 4) } as usize;
+            let total = doc.page_count() * n;
             let selected = pagerange::parse(&it.range, total).map_err(|e| anyhow!("{}", crate::i18n::tf("pr_file_error", &[("name", &name), ("err", &e)])))?;
-            for p in selected {
-                pages.push(SrcPage { item: idx, page: p, size_in: doc.page_size_in(p)? });
+            let mut splits = HashMap::new();
+            for logical in selected {
+                let page = logical / n;
+                let mut size_in = doc.page_size_in(page)?;
+                let mut column = None;
+                if n > 1 {
+                    let parts = match splits.entry(page) {
+                        std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                        std::collections::hash_map::Entry::Vacant(e) => {
+                            let width = match doc {
+                                Doc::Image(img) => img.width(),
+                                _ => 10000,
+                            };
+                            let parts = if let Some(parts) = crate::columns::manual(&it.cuts, page, n as u8, width) {
+                                parts
+                            } else if let Some(parts) = entry.auto_columns.get(&(page, n as u8)) {
+                                parts.clone()
+                            } else {
+                                let parts = if let Doc::Image(img) = doc {
+                                    crate::columns::split(img, n as u8)?
+                                } else {
+                                    crate::columns::split(&doc.guide(page)?, n as u8)?
+                                };
+                                // Keep only boundaries, not bitmaps. Reloading the document drops these.
+                                entry.auto_columns.insert((page, n as u8), parts.clone());
+                                parts
+                            };
+                            e.insert(parts)
+                        }
+                    };
+                    let c = parts[logical % n];
+                    size_in.0 *= c.width as f64 / c.total as f64;
+                    column = Some(c);
+                }
+                pages.push(SrcPage { item: idx, page, column, size_in });
             }
         }
         Ok(pages)
@@ -323,6 +383,13 @@ impl State {
         let (wmm, hmm) = g.paper_size_mm();
         let orient_label = if sh.orient == PageOrient::Landscape { crate::i18n::t("orient_landscape") } else { crate::i18n::t("orient_portrait") };
         let mut info = format!("{} {} · {}", layout::paper_name(wmm, hmm), orient_label, s.color.label());
+        if items.len() == 1 && items[0].columns > 1 && s.nup == Nup::One {
+            let src = &sh.cells[0].src;
+            if let Some(c) = src.column {
+                info.push_str(" · ");
+                info.push_str(&crate::i18n::tf("split_info", &[("p", &(src.page+1).to_string()), ("c", &(c.index+1).to_string())]));
+            }
+        }
         if s.nup != Nup::One {
             info.push_str(&format!(" · {}", s.nup.label()));
         }
@@ -347,7 +414,7 @@ impl State {
             let it = &items[cell.src.item];
             let r = cell.rect.scale(w as f64, h as f64);
             let doc = self.cache.get(&it.path, it.kind)?;
-            let mut img = doc.render_cell(cell.src.page, r.w.round().max(1.0) as u32, r.h.round().max(1.0) as u32, cell.rotate)?;
+            let mut img = doc.render_cell(&cell.src, r.w.round().max(1.0) as u32, r.h.round().max(1.0) as u32, cell.rotate)?;
             if s.color == ColorMode::Mono {
                 render::to_grayscale(&mut img);
             }
@@ -437,7 +504,7 @@ impl State {
             &sheets,
             |cell, w, h| {
                 let it = &items[cell.src.item];
-                cache.get(&it.path, it.kind)?.render_cell(cell.src.page, w, h, cell.rotate)
+                cache.get(&it.path, it.kind)?.render_cell(&cell.src, w, h, cell.rotate)
             },
             &cancel,
         )
@@ -453,7 +520,7 @@ impl State {
             let (sheets, _) = self.plan(&group.items, s, printer)?;
             for sheet in &sheets {
                 // 1 版且非黑白：PDF 页面原样复制
-                if preserve && s.nup == Nup::One && !mono {
+                if preserve && s.nup == Nup::One && !mono && sheet.cells[0].src.column.is_none() {
                     let cell = &sheet.cells[0];
                     let it = &group.items[cell.src.item];
                     if let Doc::Pdf(src) = self.cache.get(&it.path, it.kind)? {
@@ -490,7 +557,7 @@ pub mod dev {
         if kind == FileKind::Office {
             bail!("自测命令不支持 Office，请先转换");
         }
-        Ok(PlanItem { path, kind, range: range.to_string() })
+        Ok(PlanItem { path, kind, columns: 1, cuts: Default::default(), range: range.to_string() })
     }
 
     pub fn preview(
@@ -513,8 +580,11 @@ pub mod dev {
         st.print_group(&group, printer, Some(output))
     }
 
-    pub fn export(paths: Vec<PathBuf>, range: &str, s: PrintSettings, output: &Path) -> Result<usize> {
-        let items = paths.into_iter().map(|p| item(p, range)).collect::<Result<Vec<_>>>()?;
+    pub fn export(paths: Vec<PathBuf>, range: &str, s: PrintSettings, output: &Path, columns: u8) -> Result<usize> {
+        let mut items = paths.into_iter().map(|p| item(p, range)).collect::<Result<Vec<_>>>()?;
+        for it in &mut items {
+            it.columns = columns;
+        }
         let mut st = State::new(Arc::new(AtomicBool::new(false)));
         let group = Group { ids: vec![0], name: "dev".into(), items, settings: s };
         st.export(&[group], output, None, false)
@@ -534,6 +604,29 @@ mod tests {
             let Doc::Image(img) = cache.get(&path, FileKind::Image).unwrap() else { panic!() };
             assert_eq!(img.width(), width);
             assert_eq!(cache.docs.len(), 1);
+        }
+    }
+
+    #[test]
+    fn split_pages_obey_range_order_and_crop_after_decoding() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("three.png");
+        RgbaImage::from_fn(90, 60, |x, _| image::Rgba([(x / 30 * 50) as u8, 0, 0, 255])).save(&path).unwrap();
+        let mut state = State {
+            cache: DocCache { pdfium: None, docs: vec![] },
+            geom: HashMap::new(),
+            last_plan: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+        };
+        let item =
+            PlanItem { path: path.clone(), kind: FileKind::Image, columns: 3, cuts: Default::default(), range: "3,1".into() };
+        let pages = state.sources(&[item]).unwrap();
+        assert_eq!(pages.len(), 2);
+        let doc = state.cache.peek(&path).unwrap();
+        for (page, red) in pages.iter().zip([100, 0]) {
+            assert_eq!(page.size_in, (30. / 96., 60. / 96.));
+            let frame = doc.render_cell(page, 30, 60, false).unwrap();
+            assert!(frame.pixels().all(|p| p[0] == red));
         }
     }
 

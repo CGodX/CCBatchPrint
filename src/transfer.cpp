@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <wrl/client.h>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -179,7 +180,57 @@ extern "C" bool register_transfer(HWND hwnd, Receive send) {
     target->Release();
     return SUCCEEDED(hr);
 }
-extern "C" void paste_transfer(Receive send) {
+// Copy bytes only while the clipboard is open. Windows converts CF_DIB / CF_DIBV5
+// to CF_BITMAP on request. GetDIBits normalizes stride, orientation and bit depth.
+using ReceiveImage = void (*)(const BYTE*, size_t, UINT, UINT);
+static bool read_image(ReceiveImage send) {
+    constexpr size_t limit = 256u * 1024 * 1024;
+    if (IsClipboardFormatAvailable(CF_HDROP) || IsClipboardFormatAvailable(descriptors())) return false;
+    for (auto name : {L"PNG", L"image/png"}) {
+        UINT fmt = RegisterClipboardFormatW(name);
+        if (!fmt || !IsClipboardFormatAvailable(fmt)) continue;
+        auto h = GetClipboardData(fmt);
+        auto n = h ? GlobalSize(h) : 0;
+        if (n < 8 || n > limit) continue;
+        auto bytes = static_cast<const BYTE*>(GlobalLock(h));
+        if (!bytes) continue;
+        bool valid = memcmp(bytes, "\x89PNG\r\n\x1a\n", 8) == 0;
+        if (valid) send(bytes, n, 0, 0);
+        GlobalUnlock(h);
+        if (valid) return true;
+    }
+    auto bitmap = static_cast<HBITMAP>(GetClipboardData(CF_BITMAP));
+    BITMAP desc{};
+    if (!bitmap || !GetObjectW(bitmap, sizeof(desc), &desc)) return false;
+    if (desc.bmWidth <= 0 || desc.bmHeight <= 0 ||
+        static_cast<ULONGLONG>(desc.bmWidth) * desc.bmHeight > limit / 4) return false;
+    BITMAPINFO info{};
+    auto& header = info.bmiHeader;
+    header.biSize = sizeof(header);
+    header.biWidth = desc.bmWidth;
+    header.biHeight = -desc.bmHeight;
+    header.biPlanes = 1;
+    header.biBitCount = 32;
+    header.biCompression = BI_RGB;
+    std::vector<BYTE> pixels(size_t(desc.bmWidth) * desc.bmHeight * 4);
+    auto dc = GetDC(nullptr);
+    if (!dc) return false;
+    int rows = GetDIBits(dc, bitmap, 0, desc.bmHeight, pixels.data(), &info, DIB_RGB_COLORS);
+    ReleaseDC(nullptr, dc);
+    if (rows != desc.bmHeight) return false;
+    send(pixels.data(), pixels.size(), desc.bmWidth, desc.bmHeight);
+    return true;
+}
+
+extern "C" void paste_transfer(Receive send, ReceiveImage image) {
+    if (OpenClipboard(nullptr)) {
+        bool copied = read_image(image);
+        CloseClipboard();
+        if (copied) {
+            send(nullptr, 0, nullptr, 0);
+            return;
+        }
+    }
     ComPtr<IDataObject> obj;
     if (SUCCEEDED(OleGetClipboard(&obj)) && obj) receive(obj.Get(), send);
     send(nullptr, 0, nullptr, 0);
