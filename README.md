@@ -24,19 +24,19 @@
 [![Windows 构建与测试](https://img.shields.io/github/actions/workflow/status/CGodX/CCBatchPrint/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=Windows%20CI)](https://github.com/CGodX/CCBatchPrint/actions/workflows/ci.yml)
 [![MIT 开源许可](https://img.shields.io/badge/license-MIT-0f766e?style=for-the-badge)](./LICENSE)
 
-[**下载 Windows x64**](https://github.com/CGodX/CCBatchPrint/releases/latest)　·　[官网与下载统计](https://cgodx.github.io/CCBatchPrint/)　·　[在线体验拼版](https://cgodx.github.io/CCBatchPrint/#playground)　·　[问题反馈](https://github.com/CGodX/CCBatchPrint/issues)
+[**下载 Windows x64**](https://github.com/CGodX/CCBatchPrint/releases/latest)　·　[官网与下载统计](https://cgodx.github.io/CCBatchPrint/)　·　[合并拼版](https://cgodx.github.io/CCBatchPrint/#merge)　·　[试卷分割](https://cgodx.github.io/CCBatchPrint/#split)　·　[问题反馈](https://github.com/CGodX/CCBatchPrint/issues)
 
 </div>
 
-[![CCBatchPrint 工作台，5 页季度报告选择奇数页后预览 3 页](./docs/assets/main.png)](./docs/assets/main.png)
+[![CCBatchPrint 混合打印队列，研学手册只选第 1、3 页](./docs/assets/main.png)](./docs/assets/main.png)
 
 ## 三步打印一批材料
 
 1. **添加文件**　从资源管理器或聊天窗口拖入材料，或按 `Ctrl+V` 粘贴。也可以右键文件夹，一次加入其中的文档。
-2. **设置页面**　例如，选中 5 页报告，点击「奇数页」保留第 1、3、5 页。按住 `Ctrl` 选中两张费用凭证，点击「合并拼版」，把它们排在一张纸上。
+2. **设置页面**　例如，给研学手册填写页码 `1, 3`，只打印第 1、3 页。按住 `Ctrl` 选中两张费用凭证，点击「合并拼版」，把它们排在一张纸上。
 3. **核对并输出**　拖动队列调整顺序，检查预览中的纸张方向和边距。可以打印全部、打印选中项，或将材料按顺序合并为一个 PDF。
 
-[![两张横向费用凭证在一张 A4 纸上纵向排列，报告独立输出](./docs/assets/impose.png)](./docs/assets/impose.png)
+[![交通凭证 PDF 和住宿凭证图片合印在一张 A4 纸上，报销单单独输出](./docs/assets/impose.png)](./docs/assets/impose.png)
 
 ## v0.3.1 安装目录修复
 

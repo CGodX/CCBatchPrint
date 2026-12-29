@@ -1,191 +1,256 @@
-// CCBatchPrint WebGL Volumetric Aurora & Blueprint Grid Shader
+// A stack of luminous, curling sheets. The canvas never captures page input.
 (() => {
   const canvas = document.getElementById('bg-canvas');
-  if (!canvas) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const hero = canvas.parentElement;
+  const intro = hero.querySelector('.intro');
+  const workspace = hero.querySelector('.workspace');
+  const control = hero.querySelector('.motion');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const narrow = matchMedia('(max-width: 800px)');
+  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false });
+  if (!gl || !window.ResizeObserver || !window.IntersectionObserver) return;
 
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
-  if (!gl) return;
-
-  const vertSrc = `
-    attribute vec2 a_pos;
-    varying vec2 v_uv;
+  const vertex = `
+    attribute vec2 position;
+    varying vec2 uv;
     void main() {
-      v_uv = a_pos * 0.5 + 0.5;
-      gl_Position = vec4(a_pos, 0.0, 1.0);
+      uv = position * .5 + .5;
+      gl_Position = vec4(position, 0., 1.);
     }
   `;
 
-  const fragSrc = `
+  const fragment = `
     precision highp float;
-    varying vec2 v_uv;
-    uniform vec2 u_res;
-    uniform float u_time;
-    uniform vec2 u_mouse;
-    uniform float u_scroll;
+    varying vec2 uv;
+    uniform vec2 size;
+    uniform vec3 pointer;
+    uniform vec4 copyBox;
+    uniform float time, scroll, mobile;
 
-    // 2D Simplex-like hash & noise
-    vec2 hash(vec2 p) {
-      p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-      return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+    float square(float v) { return v*v; }
+
+    // Each band twists around its spine. The variable width bunches the
+    // fine paper edges together at a fold, concentrating their light.
+    vec3 sheet(float y, float spine, float width, float phase, vec3 tint) {
+      float spread = .02 + abs(width);
+      float d = (y - spine) / spread;
+      float edge = abs(d);
+      float shine = exp(-edge * 2.4);
+      float thread = fract(d * 6. + phase * .17);
+      float aa = min(1., 7. / (size.y * spread));
+      float lines = 1. - smoothstep(.0, .065 + aa, abs(thread - .5));
+      float film = (1. - smoothstep(.03, 1., edge)) * (.48 + .4 * sin(d * 5. + phase));
+      float pulse = pow(.5 + .5*cos(12.*uv.x - time*1.65 + phase*.21), 16.);
+      float rim = exp(-abs(y - spine) * 340.) * (.78 + .66*pulse);
+      float light = .17 * film + .32 * shine + .32 * lines * shine * (1. - aa);
+      return tint * (light + .16 * exp(-edge * .8)) + (.36 + .65 * tint) * rim;
     }
 
-    float noise(vec2 p) {
-      vec2 i = floor(p);
-      vec2 f = fract(p);
-      vec2 u = f * f * (3.0 - 2.0 * f);
-      return mix(
-        mix(dot(hash(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0)),
-            dot(hash(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0)), u.x),
-        mix(dot(hash(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0)),
-            dot(hash(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0)), u.x),
-        u.y
-      );
+    float hash(vec2 p) {
+      vec3 s = fract(p.xyx * vec3(.1031, .1030, .0973));
+      s += dot(s, s.yzx + 33.33);
+      return fract((s.x + s.y) * s.z);
     }
 
-    float fbm(vec2 p) {
-      float v = 0.0;
-      float a = 0.5;
-      mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-      for (int i = 0; i < 4; i++) {
-        v += a * noise(p);
-        p = rot * p * 2.04 + vec2(1.7, 9.2);
-        a *= 0.5;
-      }
-      return v;
+    float dust(vec2 coord, float t) {
+      vec2 cell = floor(coord);
+      float seed = hash(cell);
+      vec2 center = .5 + .36 * sin(vec2(53., 75.) * seed + t);
+      float r = length(fract(coord) - center);
+      return smoothstep(.44, 1., seed) * (.6 + .4 * sin(t*2. + seed*42.))
+        * (1. - smoothstep(.003, .032, r) + .15 * exp(-r * 12.));
     }
 
     void main() {
-      vec2 uv = gl_FragCoord.xy / u_res.xy;
-      float aspect = u_res.x / max(u_res.y, 1.0);
-      vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
-      vec2 m = (u_mouse - 0.5) * vec2(aspect, 1.0);
+      float t = time * .45;
+      vec2 delta = (uv - pointer.xy) * vec2(size.x / size.y, 1.);
+      float radius = length(delta);
+      float wake = pointer.z * exp(-radius * 4.);
+      float ripple = wake * sin(radius * 36. - time * 3.);
+      float x = uv.x + .014 * ripple + .035 * sin(.56*t) + scroll * .05;
+      float y = uv.y + .028 * ripple + scroll * .09;
+      float wave = sin(8.*x - .82*t) * .04;
+      float arch = smoothstep(.18, .77, x);
+      float lower = .052 + .38 * square(1. - smoothstep(-.22, .26, x))
+        + .58 * smoothstep(.35, 1.13, x) + wave;
+      float upper = .015 + 1.16 * arch + .075*sin(9.*x + t*.66);
+      float curl = .76 + .28*sin(5.*x + t*.48) + .09*cos(12.*x + t*.63);
+      if (mobile > .5) {
+        lower = .12 + .055 * sin(x*5. + t);
+        upper = .29 + .21 * x + .06*sin(x*5.5 + t);
+        curl = .49 + .09*cos(5.*x + .65*t);
+      }
 
-      float t = u_time * 0.14;
+      vec3 aqua = vec3(.05, .88, 1.);
+      vec3 blue = vec3(.055, .25, 1.);
+      vec3 violet = vec3(.56, .17, 1.);
+      vec3 color = vec3(.017, .035, .092);
+      color += vec3(.018, .045, .14) * exp(-4. * length(uv - vec2(.24, .53)));
+      color += vec3(.07, .055, .23) * exp(-5. * length(uv - vec2(.8, .82)));
+      color += vec3(.04, .15, .28) * wake;
 
-      // Domain-warped volumetric fluid field
-      vec2 q = vec2(
-        fbm(p * 1.45 + vec2(0.0, t * 0.6)),
-        fbm(p * 1.45 + vec2(5.2, -t * 0.45))
-      );
-      vec2 r = vec2(
-        fbm(p * 1.6 + 2.4 * q + vec2(1.7, 9.2) + t * 0.35),
-        fbm(p * 1.6 + 2.4 * q + vec2(8.3, 2.8) - t * 0.30)
-      );
-      float f = fbm(p * 1.4 + 2.0 * r);
+      vec3 beams = sheet(y, curl, .15 + .10*sin(6.*x+t), 3.*x-t, mix(violet, blue, .5+.5*cos(6.*x+t)));
+      beams += sheet(y, upper, .19 + .14*cos(7.*x+t), 8.*x+t, mix(blue, aqua, .52+.48*cos(13.*x-t)));
+      beams += sheet(y, lower + .072*cos(x*11.+t), .23*sin(4.*x-t*.46), t-6.*x, mix(violet, blue, arch));
+      beams += sheet(y, lower, .23*cos(8.*x+t*.61), 9.*x-t, mix(aqua, violet, .5+.5*sin(9.*x-t)));
 
-      // Optical ribbon caustics
-      float ribbon1 = exp(-abs(p.y + 0.15 * sin(p.x * 2.2 + t * 2.0) + 0.35 * f) * 5.2);
-      float ribbon2 = exp(-abs(p.y - 0.22 + 0.18 * cos(p.x * 1.8 - t * 1.6) - 0.30 * q.x) * 6.0);
-
-      // Deep obsidian base
-      vec3 col = vec3(0.022, 0.028, 0.052);
-      // Electric sapphire & cyan-violet aurora
-      vec3 cBlue   = vec3(0.11, 0.36, 0.96);
-      vec3 cCyan   = vec3(0.06, 0.72, 0.94);
-      vec3 cViolet = vec3(0.45, 0.24, 0.92);
-
-      col += cBlue   * smoothstep(-0.35, 0.75, f) * 0.34;
-      col += cCyan   * ribbon1 * 0.34;
-      col += cViolet * ribbon2 * 0.26;
-
-      // Interactive cursor light-well
-      float dMouse = length(p - m);
-      float glow = exp(-dMouse * 2.6);
-      col += mix(cCyan, cBlue, 0.45) * glow * 0.32;
-
-      // Subtle architectural blueprint dot grid
-      vec2 gridPx = gl_FragCoord.xy / 32.0;
-      vec2 cell = fract(gridPx) - 0.5;
-      float dotMask = smoothstep(0.085, 0.03, length(cell));
-      float gridFade = 0.07 + glow * 0.22 + ribbon1 * 0.10;
-      col += vec3(0.48, 0.68, 1.0) * dotMask * gridFade;
-
-      // Fine horizontal scanline sheen
-      float scan = 0.985 + 0.015 * sin(gl_FragCoord.y * 0.75);
-      col *= scan;
-
-      // Soft bottom fade into page background (#07090f)
-      float bottomFade = smoothstep(0.0, 0.32, uv.y);
-      vec3 bgEnd = vec3(0.027, 0.035, 0.059);
-      col = mix(bgEnd, col, bottomFade * clamp(1.0 - u_scroll * 0.65, 0.25, 1.0));
-
-      // Vignette
-      float vig = 1.0 - dot(uv - 0.5, uv - 0.5) * 0.85;
-      col *= clamp(vig, 0.55, 1.0);
-
-      gl_FragColor = vec4(col, 1.0);
+      // Keep the moving highlights outside the text even as translations reflow.
+      vec2 gap = abs(uv - copyBox.xy) - copyBox.zw;
+      float exposure = smoothstep(-.015, .078, length(max(gap, 0.)));
+      color += min(beams, vec3(1.28)) * (.095 + exposure * 1.24);
+      vec2 pixels = uv * size + 12.*pointer.xy*pointer.z;
+      float sparks = dust(pixels/43. + vec2(-t*.18, t*.25), t);
+      color += vec3(.66,.86,1.) * sparks * (.22 + exposure + .4*wake);
+      color += .007 * (hash(gl_FragCoord.xy) - .5);
+      gl_FragColor = vec4(color, 1.);
     }
   `;
 
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
-    return s;
+  function createProgram() {
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.warn('WebGL:', gl.getProgramInfoLog(program));
+      gl.deleteProgram(program);
+      return null;
+    }
+    gl.useProgram(program);
+    // One oversize triangle covers the canvas without a diagonal seam.
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, 'position');
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    const uniforms = {};
+    for (const key of ['time', 'size', 'pointer', 'scroll', 'mobile', 'copyBox']) {
+      uniforms[key] = gl.getUniformLocation(program, key);
+    }
+    return uniforms;
   }
 
-  const vs = compile(gl.VERTEX_SHADER, vertSrc);
-  const fs = compile(gl.FRAGMENT_SHADER, fragSrc);
-  if (!vs || !fs) return;
+  let uniforms;
+  let visible = true;
+  let paused = reducedMotion.matches;
+  let frameId = 0;
+  let lastTime = 0;
+  let seconds = 0;
+  let scroll = 0;
+  let x = .5, y = .5, intensity = 0;
+  let targetX = x, targetY = y, targetIntensity = 0;
 
-  const prog = gl.createProgram();
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
-  gl.useProgram(prog);
+  function draw() {
+    gl.uniform2f(uniforms.size, canvas.width, canvas.height);
+    gl.uniform3f(uniforms.pointer, x, y, intensity);
+    gl.uniform1f(uniforms.time, seconds);
+    gl.uniform1f(uniforms.scroll, scroll);
+    gl.uniform1f(uniforms.mobile, narrow.matches ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
 
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-  const aPos = gl.getAttribLocation(prog, 'a_pos');
-  gl.enableVertexAttribArray(aPos);
-  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  function animate(now) {
+    frameId = requestAnimationFrame(animate);
+    const elapsed = now - lastTime;
+    if (elapsed < (narrow.matches ? 32 : 16)) return;
+    lastTime = now;
+    const dt = Math.min(elapsed, 64) / 1000;
+    const ease = 1 - Math.exp(-dt * 6);
+    seconds += dt;
+    x += (targetX - x) * ease;
+    y += (targetY - y) * ease;
+    intensity += (targetIntensity - intensity) * ease;
+    if (intensity > .001 && !narrow.matches) {
+      workspace.style.setProperty('--pitch', (y - .5) * intensity * 7 + 'deg');
+      workspace.style.setProperty('--yaw', (x - .66) * intensity * 9 + 'deg');
+    }
+    draw();
+  }
 
-  const uRes = gl.getUniformLocation(prog, 'u_res');
-  const uTime = gl.getUniformLocation(prog, 'u_time');
-  const uMouse = gl.getUniformLocation(prog, 'u_mouse');
-  const uScroll = gl.getUniformLocation(prog, 'u_scroll');
+  function sync() {
+    cancelAnimationFrame(frameId);
+    control.setAttribute('aria-pressed', String(!paused));
+    if (paused || narrow.matches) {
+      workspace.style.removeProperty('--pitch');
+      workspace.style.removeProperty('--yaw');
+    }
+    if (!uniforms || document.hidden || !visible) return;
+    draw();
+    if (!paused) frameId = requestAnimationFrame(animate);
+  }
 
-  const mouse = { x: 0.62, y: 0.58, tx: 0.62, ty: 0.58 };
-  window.addEventListener('pointermove', (e) => {
-    mouse.tx = e.clientX / Math.max(window.innerWidth, 1);
-    mouse.ty = 1.0 - e.clientY / Math.max(window.innerHeight, 1);
-  }, { passive: true });
+  function updateScroll() {
+    if (paused || !visible) return;
+    const rect = canvas.getBoundingClientRect();
+    scroll = Math.max(0, -rect.top / rect.height);
+  }
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const w = Math.floor(canvas.clientWidth * dpr);
-    const h = Math.floor(canvas.clientHeight * dpr);
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-      gl.viewport(0, 0, w, h);
+    const { width: w, height: h, left, top } = canvas.getBoundingClientRect();
+    if (!uniforms || !w || !h) return;
+    const scale = Math.min(devicePixelRatio, 1.5, Math.sqrt(1500000 / (w*h)));
+    const width = Math.round(w * scale), height = Math.round(h * scale);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
     }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    const copy = intro.getBoundingClientRect();
+    gl.uniform4f(uniforms.copyBox,
+      (copy.left - left + copy.width / 2) / w, 1 - (copy.top - top + copy.height / 2) / h,
+      copy.width / (2*w), copy.height / (2*h));
+    updateScroll();
+    sync();
   }
-  resize();
-  window.addEventListener('resize', resize, { passive: true });
 
-  let start = performance.now();
-  let running = true;
-  document.addEventListener('visibilitychange', () => { running = !document.hidden; });
-
-  function frame(now) {
-    requestAnimationFrame(frame);
-    if (!running) return;
-    const scrollRatio = Math.min(window.scrollY / Math.max(window.innerHeight, 1), 1.5);
-    if (scrollRatio > 1.45) return; // 滚出首屏暂停渲染省电
-
-    mouse.x += (mouse.tx - mouse.x) * 0.06;
-    mouse.y += (mouse.ty - mouse.y) * 0.06;
-
-    gl.uniform2f(uRes, canvas.width, canvas.height);
-    gl.uniform1f(uTime, (now - start) * 0.001);
-    gl.uniform2f(uMouse, mouse.x, mouse.y);
-    gl.uniform1f(uScroll, scrollRatio);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  function init() {
+    uniforms = createProgram();
+    if (!uniforms) return;
+    canvas.hidden = false;
+    control.hidden = false;
+    resize();
   }
-  requestAnimationFrame(frame);
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    cancelAnimationFrame(frameId);
+    uniforms = null;
+    workspace.style.removeProperty('--pitch');
+    workspace.style.removeProperty('--yaw');
+    control.hidden = true;
+    canvas.hidden = true;
+  });
+  canvas.addEventListener('webglcontextrestored', init);
+  control.addEventListener('click', () => {
+    paused = !paused;
+    sync();
+  });
+  reducedMotion.addEventListener('change', event => {
+    paused = event.matches;
+    sync();
+  });
+  function follow(event) {
+    const rect = canvas.getBoundingClientRect();
+    targetX = (event.clientX - rect.left) / rect.width;
+    targetY = 1 - (event.clientY - rect.top) / rect.height;
+    targetIntensity = 1;
+  }
+  hero.addEventListener('pointermove', follow, { passive: true });
+  hero.addEventListener('pointerdown', follow, { passive: true });
+  hero.addEventListener('pointerleave', () => { targetIntensity = 0; });
+  window.addEventListener('scroll', updateScroll, { passive: true });
+  document.addEventListener('visibilitychange', sync);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    updateScroll();
+    sync();
+  }).observe(hero);
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  observer.observe(intro);
+  init();
 })();
