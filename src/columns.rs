@@ -33,35 +33,51 @@ fn gutter(img: &DynamicImage, center: u32, target: u32, h: u32) -> u32 {
     let radius = target / 5;
     let left = center - radius;
     let right = center + radius;
-    let margin = h / 32;
-    let rows = margin..h - margin;
-    let step = (h / 1200).max(1) as usize;
-    let tolerance = (rows.len() / step) / 200;
+    // 页眉、页脚的彩色通栏边框会让所有列都有墨迹，只统计中间的正文。
+    let margin = h / 16;
+    let rows = (margin..h - margin).step_by(h.div_ceil(1200).max(1) as usize);
+    let tolerance = rows.len() / 200;
+    let rule_height = rows.len().div_ceil(4).max(1);
+    let min_gap = (target / 100).max(3);
+    let max_rule_width = (target / 100).max(1);
+    let mut previous = None;
+    let mut peak = 0;
     let mut start = left;
     let mut best = (0, center);
+    let mut consider = |width: u32, cut: u32| {
+        let score = (width.min(target / 12) * 8).saturating_sub(cut.abs_diff(center));
+        if score > best.0 {
+            best = (score, cut);
+        }
+    };
     for x in left..=right {
-        let clear = x < right
-            && rows
-                .clone()
-                .step_by(step)
-                .filter(|&y| {
-                    let [r, g, b, a] = img.get_pixel(x, y).0;
-                    a > 64 && r.min(g).min(b) < 220
-                })
-                .take(tolerance + 1)
-                .count()
-                <= tolerance;
-        if clear {
+        // 仅在可能紧邻留白时测量竖线高度，连续深色区域可提前停止采样。
+        let width = x - start;
+        let limit = if width >= min_gap || previous.is_some() { rule_height } else { tolerance + 1 };
+        let ink = rows
+            .clone()
+            .filter(|&y| {
+                let [r, g, b, a] = img.get_pixel(x, y).0;
+                a > 64 && r.min(g).min(b) < 220
+            })
+            .take(limit)
+            .count();
+        if ink <= tolerance {
             continue;
         }
-        let width = x - start;
-        if width >= (target / 100).max(3) && start > left && x < right {
-            let mid = start + width / 2;
-            let score = (width.min(target / 12) * 8).saturating_sub(mid.abs_diff(center));
-            if score > best.0 {
-                best = (score, mid);
+        if width >= min_gap && start > left {
+            consider(width, start + width / 2);
+            // 两段留白之间仅有窄而高的实线或虚线时，合并计分并沿该线切分。
+            if let Some((prev_start, prev_end)) = previous
+                && peak >= rule_height
+            {
+                consider(x - prev_start, prev_end + (start - prev_end) / 2);
             }
+            previous = Some((start, x));
+        } else if width > 0 || previous.is_some_and(|(_, end)| x - end >= max_rule_width) {
+            previous = None;
         }
+        peak = if width > 0 { ink } else { peak.max(ink) };
         start = x + 1;
     }
     best.1
@@ -85,6 +101,26 @@ mod tests {
                 Column { total: 1158, index: 2, x: 787, width: 371 }
             ]
         );
+    }
+
+    #[test]
+    fn follows_dotted_rules_inside_bordered_pages_with_alternating_margins() {
+        for rules in [[588, 1067], [531, 1010]] {
+            let img = DynamicImage::ImageRgba8(RgbaImage::from_fn(1600, 1132, |x, y| {
+                if !(60..1072).contains(&y) {
+                    return Rgba([190, 240, 210, 255]);
+                }
+                let in_gap = rules.iter().any(|&r| x.abs_diff(r) <= 15);
+                let rule = rules.contains(&x) && y % 4 < 2;
+                if rule || (!in_gap && y % 20 < 5) {
+                    Rgba([0, 0, 0, 255])
+                } else {
+                    Rgba([255; 4])
+                }
+            }));
+            let parts = split(&img, 3).unwrap();
+            assert_eq!([parts[1].x, parts[2].x], rules);
+        }
     }
 
     #[test]

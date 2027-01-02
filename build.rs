@@ -22,10 +22,10 @@ fn main() {
     let dll = manifest.join("vendor/pdfium/bin/pdfium.dll");
     println!("cargo:rerun-if-changed=vendor/pdfium/bin/pdfium.dll");
     if dll.exists() {
-        // OUT_DIR = target/<profile>/build/<pkg>-<hash>/out
-        if let Some(profile_dir) = out.ancestors().nth(3) {
-            let _ = std::fs::copy(&dll, profile_dir.join("pdfium.dll"));
-        }
+        // Cargo 的 build 目录下，包名和哈希可能分居两级目录。
+        let profile_dir = out.ancestors().find(|p| p.ends_with("build")).and_then(Path::parent)
+            .expect("cannot locate Cargo profile directory");
+        std::fs::copy(&dll, profile_dir.join("pdfium.dll")).expect("copy pdfium.dll");
     }
 }
 

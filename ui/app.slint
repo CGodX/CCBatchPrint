@@ -510,13 +510,23 @@ export component AppWindow inherits Window {
     in property <float> auto-b;
     in property <float> auto-c;
     property <int> active-line: 0;
-    function shift-line(delta: float) {
+    pure function line-position(index: int) -> float {
+        return index == 0 ? root.line-a : index == 1 ? root.line-b : root.line-c;
+    }
+    function set-line(index: int, value: float) {
         if (!root.guide-ready) { return; }
+        let lower = index == 0 ? 0.05 : root.line-position(index - 1) + 0.05;
+        let upper = index == root.page-columns - 2 ? 0.95 : root.line-position(index + 1) - 0.05;
+        let pos = clamp(value, lower, upper);
+        if (pos == root.line-position(index)) { return; }
         root.guide-auto = false;
         root.guide-dirty = true;
-        if (root.active-line == 0) { root.line-a = clamp(root.line-a + delta, 0.05,root.line-b - 0.05); }
-        if (root.active-line == 1) { root.line-b = clamp(root.line-b + delta, root.line-a + 0.05,root.line-c - 0.05); }
-        if (root.active-line == 2) { root.line-c = clamp(root.line-c + delta, root.line-b + 0.05,0.95); }
+        if (index == 0) { root.line-a = pos; }
+        if (index == 1) { root.line-b = pos; }
+        if (index == 2) { root.line-c = pos; }
+    }
+    function shift-line(delta: float) {
+        root.set-line(root.active-line, root.line-position(root.active-line) + delta);
     }
     callback open-guide(int);
     callback save-guide(bool);
@@ -1550,7 +1560,7 @@ export component AppWindow inherits Window {
                                 visible: i < root.page-columns - 1;
                                 x: pos * paper.width - self.width / 2;
                                 width: 32px; height: paper.height;
-                                property <color> marker: drag.pressed ? #b64308 : root.active-line == i || drag.has-hover ? Theme.guide : Theme.guide-idle;
+                                property <color> marker: drag.grabbed == i ? #b64308 : root.active-line == i || drag.hovered == i ? Theme.guide : Theme.guide-idle;
                                 Rectangle { x: 15px; width: 2px; background: parent.marker; }
                                 Rectangle {
                                     width: 54px; height: 21px; y: -21px; x: -11px; border-radius: 4px; background: parent.marker;
@@ -1560,14 +1570,31 @@ export component AppWindow inherits Window {
                                     y: parent.height; width: parent.width; height: 20px; border-radius: 4px; background: parent.marker;
                                     Text { text: (i + 1) + ""; color: white; horizontal-alignment: center; vertical-alignment: center; }
                                 }
-                                drag := TouchArea {
-                                    y: -21px; height: parent.height + 41px; mouse-cursor: ew-resize;
-                                    property <length> start;
-                                    pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.start = self.mouse-x; root.active-line = i; key-handler.focus(); } }
-                                    moved => {
-                                        if (self.pressed) {
-                                            root.shift-line((self.mouse-x - self.start) / paper.width);
-                                        }
+                            }
+                            // 在固定的纸面坐标系中拖动。命中区覆盖整个百分比标签，重叠时选最近的线。
+                            drag := TouchArea {
+                                x: -27px; width: paper.width + 54px;
+                                y: -21px; height: paper.height + 41px;
+                                property <length> paper-x: self.mouse-x + self.x;
+                                property <int> nearest: root.page-columns == 4 && self.paper-x > (root.line-b + root.line-c) * paper.width / 2 ? 2 :
+                                    root.page-columns >= 3 && self.paper-x > (root.line-a + root.line-b) * paper.width / 2 ? 1 : 0;
+                                property <int> hovered: self.has-hover && abs(self.paper-x - root.line-position(self.nearest) * paper.width) <= 27px ? self.nearest : -1;
+                                property <int> grabbed: -1;
+                                property <float> start;
+                                mouse-cursor: self.grabbed >= 0 || self.hovered >= 0 ? ew-resize : default;
+                                pointer-event(e) => {
+                                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left && self.hovered >= 0) {
+                                        self.grabbed = self.hovered;
+                                        self.start = root.line-position(self.grabbed);
+                                        root.active-line = self.grabbed;
+                                        key-handler.focus();
+                                    }
+                                    let released = e.kind == PointerEventKind.up && e.button == PointerEventButton.left;
+                                    if (self.grabbed >= 0 && (e.kind == PointerEventKind.move || released)) {
+                                        root.set-line(self.grabbed, self.start + (self.mouse-x - self.pressed-x) / paper.width);
+                                    }
+                                    if (e.kind == PointerEventKind.cancel || released) {
+                                        self.grabbed = -1;
                                     }
                                 }
                             }
@@ -1583,7 +1610,7 @@ export component AppWindow inherits Window {
                         Button { text: I18n.split-left; clicked => { root.shift-line(-0.001); key-handler.focus(); } }
                         Label {
                             width: 66px; horizontal-alignment: center; color: Theme.ink; font-weight: 600;
-                            text: round((root.active-line == 0 ? root.line-a : root.active-line == 1 ? root.line-b : root.line-c) * 1000) / 10 + "%";
+                            text: round(root.line-position(root.active-line) * 1000) / 10 + "%";
                         }
                         Button { text: I18n.split-right; clicked => { root.shift-line(0.001); key-handler.focus(); } }
                         Label { horizontal-stretch: 1; horizontal-alignment: right; color: Theme.muted; text: I18n.split-keys; }

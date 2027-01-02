@@ -1323,6 +1323,53 @@ fn on_worker_event(ui: &AppWindow, ev: Event) {
 mod preview_tests {
     use super::*;
 
+    #[test]
+    fn guide_drag_keeps_the_grab_offset_and_original_line() {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
+
+        struct Headless;
+        impl Platform for Headless {
+            fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+                Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+            }
+        }
+        slint::platform::set_platform(Box::new(Headless)).unwrap();
+        let ui = AppWindow::new().unwrap();
+        ui.window().set_size(slint::PhysicalSize::new(1340, 860));
+        ui.set_guide_image(slint::Image::from_rgba8(SharedPixelBuffer::new(900, 400)));
+        ui.set_page_columns(3);
+        ui.set_line_a(0.25);
+        ui.set_line_b(0.5);
+        ui.set_guide_open(true);
+        ui.set_guide_ready(true);
+        ui.show().unwrap();
+
+        // 从第二条线旁边按下，越过第一条线后再拉回原点。
+        let at = |dx: f32| slint::LogicalPosition::new(670. + 23. + dx, 400.);
+        let button = PointerEventButton::Left;
+        let send = |event| ui.window().dispatch_event(event);
+        let drag = |dx| send(WindowEvent::PointerMoved { position: at(dx) });
+        send(WindowEvent::PointerPressed { position: at(0.), button });
+        assert!(!ui.get_guide_dirty());
+        drag(40.);
+        let first = ui.get_line_b();
+        assert!(first > 0.52 && first < 0.55);
+        drag(40.);
+        assert_eq!(ui.get_line_b(), first);
+        drag(-500.);
+        assert!((ui.get_line_b() - 0.30).abs() < 0.0001);
+        drag(0.);
+        assert_eq!(ui.get_line_b(), 0.5);
+        send(WindowEvent::PointerReleased { position: at(40.), button });
+        assert_eq!(ui.get_line_b(), first);
+        drag(60.);
+        assert_eq!(ui.get_line_b(), first);
+        assert!(ui.get_guide_dirty());
+        assert_eq!(ui.get_line_a(), 0.25);
+        ui.hide().unwrap();
+    }
+
     fn key(id: u64) -> ImageKey {
         ImageKey { id, settings: PrintSettings::default(), printer: 0, long_edge: 1400 }
     }
