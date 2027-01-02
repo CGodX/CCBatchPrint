@@ -37,8 +37,10 @@ jobs:
 
       - name: Build release, portable zip and NSIS installer
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          ./scripts/build-release.ps1
+          ./scripts/build-release.ps1 -Deltas
           if (-not (Get-ChildItem dist/*-setup.exe -ErrorAction SilentlyContinue)) { throw "未生成 setup.exe 安装包" }
           if (-not (Get-ChildItem dist/*.zip -ErrorAction SilentlyContinue)) { throw "未生成 zip 绿色包" }
 
@@ -49,6 +51,7 @@ jobs:
           path: |
             dist/*.zip
             dist/*-setup.exe
+            dist/*.delta
 
   release:
     needs: [build-windows]
@@ -94,3 +97,4 @@ jobs:
           files: |
             artifacts/**/*-setup.exe
             artifacts/**/*.zip
+            artifacts/**/*.delta

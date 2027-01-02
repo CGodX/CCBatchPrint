@@ -3,7 +3,12 @@
 
 Unicode true
 ManifestDPIAware true
-SetCompressor /SOLID lzma
+!ifdef DELTA_TARGET
+  ; Same installer and payload, without solid compression for binary diffs.
+  SetCompress off
+!else
+  SetCompressor /SOLID lzma
+!endif
 
 !ifndef VERSION
   !define VERSION "0.0.0"

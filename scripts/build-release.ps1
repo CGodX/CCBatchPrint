@@ -3,6 +3,7 @@
 #   ccbatchprint_shell.dll              Win11 一级右键菜单扩展
 #   CCBatchPrint.ShellExtension.msix    稀疏包（注册右键扩展用）
 #   pdfium.dll                          PDF 渲染
+param([switch]$Deltas)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 Push-Location $root
@@ -44,6 +45,9 @@ try {
         $srcDir = Join-Path $root $stage
         & $makensis /INPUTCHARSET UTF8 "/DVERSION=$ver" "/DSRC=$srcDir" "/DOUT=$setup" "installer\ccbatchprint.nsi"
         if ($LASTEXITCODE -ne 0) { throw "makensis 失败" }
+        if ($Deltas) {
+            & "$PSScriptRoot/build-deltas.ps1" -Version $ver -Stage $srcDir -Makensis $makensis -Dist (Join-Path $root 'dist')
+        }
     } else {
         throw "未找到 makensis.exe（请安装 NSIS 或将便携版放入 vendor/nsis）"
     }

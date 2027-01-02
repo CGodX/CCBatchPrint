@@ -105,6 +105,10 @@
 正常退出时在 `%LOCALAPPDATA%\CCBatchPrint\data\workspace` 中保存上一份队列。普通文件只保存路径和任务信息，队列内的虚拟附件会保留本地副本。下次启动可以选择恢复。要移除已保存的队列及附件，请恢复后清空队列并退出。
 
 ### 检查更新
+从 v0.5.2 起，安装版和绿色版支持增量更新。发布时会为最近三个正式版分别生成直达新版的补丁。程序只下载匹配当前版本和安装方式、且不超过完整包大小 60% 的补丁。缺少补丁、本地程序文件已变化或合成校验失败时，自动改用完整包。旧版首次升级到 v0.5.2 仍需下载完整包。
+
+更新包和补丁均支持分段并发下载。中断或取消后，再次下载同一文件可复用缓存。服务器不支持分段时会改用普通下载。手动安装请用 `-setup.exe` 或 `.zip` 文件，`.delta` 文件由程序自动处理。
+
 启动时后台检查 GitHub Releases 稳定版。确认当前为最新版后 24 小时内跳过自动检查，仍可手动检查。右上角提示可用更新，下载可取消、重试。程序会核对 SHA-256 并在退出前保存队列。安装版等待安装向导结束并核对版本。绿色版在替换失败或新窗口启动异常时尝试回滚。升级重启后恢复队列，不会自动打印。
 
 ### 快捷键与命令行
@@ -130,7 +134,7 @@ powershell -File scripts/build-release.ps1    # 发布：生成 dist/CCBatchPrin
 cargo run -p icongen --release                # 修改 assets/icon*.svg 后重新生成所有图标
 ```
 
-推送 `v*` 标签到 GitHub 时，`.github/workflows/release.yml` 会自动运行测试并打包发布 Windows zip 与 NSIS 安装程序。
+推送 `v*` 标签到 GitHub 时，`.github/workflows/release.yml` 会自动运行测试并发布 Windows ZIP、NSIS 安装程序和通过还原校验的增量补丁。要在本机生成补丁，请在 Windows 上使用 PowerShell 7 和已登录的 GitHub CLI 运行 `pwsh -File scripts/build-release.ps1 -Deltas`。
 
 ## 代码结构
 
